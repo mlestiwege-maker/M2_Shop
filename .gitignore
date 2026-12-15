@@ -41,3 +41,7 @@ Thumbs.db
 
 # Misc
 coverage/
+
+# Local run script state
+.run/
+logs/

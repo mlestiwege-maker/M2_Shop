@@ -64,6 +64,25 @@ Defined in `lib/theme/app_theme.dart` and used across every screen:
 
 ## ⚡ Quick start
 
+### One command (whole system)
+
+```bash
+./run.sh            # MongoDB + backend (+ seed if empty) + build/install/launch the app on a USB-connected phone
+./run.sh --no-app   # backend only, no phone step
+./run.sh stop       # stop backend + MongoDB
+```
+
+`run.sh` starts MongoDB (`~/.local/share/m2-mongo`, port 27017), starts the
+backend on `0.0.0.0:5000` (logs: `logs/backend.log`), seeds the catalogue if
+it is empty, forwards the phone's `localhost:5000` to this machine with
+`adb reverse`, then builds (`flutter build apk --debug`), installs, and
+launches the app on the connected phone. Prerequisites: MongoDB and Flutter
+installed, backend `.env` present (see `.env.example`), phone connected via
+USB with USB debugging enabled. Keep the USB cable attached while using the
+app on the phone (the connection to the backend goes through it).
+
+### Manual steps
+
 ### 1) Backend
 
 ```bash
