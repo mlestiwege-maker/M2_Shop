@@ -1,54 +1,131 @@
 // backend/controllers/productController.js
-import Product from '../models/productModel.js'; // ✅ use correct filename
+import mongoose from 'mongoose';
+import Product, { serializeProduct } from '../models/productModel.js';
+import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
+import { parsePagination, escapeRegExp, cleanString, cleanPrice, cleanQuantity } from '../utils/validate.js';
 
-// -------------------------------
-// GET Products
-// -------------------------------
-export const getProducts = async (req) => {
-  try {
-    const { category, search } = req.query;
-    const filter = {};
+const hostOf = (req) => `${req.protocol}://${req.get('host')}`;
 
-    if (category && category !== 'All') filter.category = category;
-    if (search) filter.name = { $regex: search, $options: 'i' };
-
-    const products = await Product.find(filter); // fetch from DB
-    return products; // return array to the route
-  } catch (err) {
-    console.error('❌ Error in getProducts:', err);
-    throw err; // route will handle sending error response
+function assertCanManage(req, product) {
+  if (req.user.role === 'admin') return;
+  if (!product.seller || String(product.seller) !== String(req.user.id)) {
+    throw new HttpError(403, 'You can only manage your own products');
   }
-};
+}
 
-// -------------------------------
-// CREATE Product
-// -------------------------------
-export const createProduct = async (req, res) => {
-  try {
-    const { name, price, category, description } = req.body;
-
-    const newProduct = new Product({
-      name,
-      price,
-      category: category || 'General',
-      description: description || '',
-      imageUrl: req.file?.filename || null, // store filename only
-    });
-
-    const savedProduct = await newProduct.save();
-
-    // Build full image URL
-    const host = req.protocol + '://' + req.get('host');
-    const productWithUrl = {
-      ...savedProduct._doc,
-      imageUrl: savedProduct.imageUrl
-        ? `${host}/uploads/${savedProduct.imageUrl}`
-        : 'https://via.placeholder.com/150', // fallback image
-    };
-
-    res.status(201).json(productWithUrl);
-  } catch (err) {
-    console.error('❌ Error creating product:', err);
-    res.status(500).json({ message: 'Server error' });
+function readProductFields(body, { partial = false } = {}) {
+  const out = {};
+  if (!partial || body.name !== undefined) {
+    out.name = cleanString(body.name, { max: 150, required: !partial });
+    if (!partial && !out.name) throw new HttpError(400, 'Product name is required');
+    if (partial && body.name !== undefined && !out.name) throw new HttpError(400, 'Product name cannot be empty');
   }
-};
+  if (!partial || body.price !== undefined) {
+    out.price = cleanPrice(body.price);
+    if (out.price == null) throw new HttpError(400, 'A valid non-negative price is required');
+  }
+  if (body.originalPrice !== undefined && body.originalPrice !== null && body.originalPrice !== '') {
+    out.originalPrice = cleanPrice(body.originalPrice);
+    if (out.originalPrice == null) throw new HttpError(400, 'Original price must be a valid number');
+  }
+  if (!partial || body.category !== undefined) {
+    out.category = cleanString(body.category, { max: 60, required: !partial }) || (partial ? undefined : null);
+    if (!partial && !out.category) throw new HttpError(400, 'Category is required');
+  }
+  if (body.description !== undefined) out.description = cleanString(body.description, { max: 5000 });
+  if (body.stock !== undefined) {
+    out.stock = cleanQuantity(body.stock, { min: 0, max: 1000000 });
+    if (out.stock == null) throw new HttpError(400, 'Stock must be a whole number >= 0');
+  }
+  if (body.isFeatured !== undefined) out.isFeatured = body.isFeatured === true || body.isFeatured === 'true';
+  Object.keys(out).forEach((k) => out[k] === undefined && delete out[k]);
+  return out;
+}
+
+// GET /api/products?category=&search=&page=&limit=&sort=&featured=&onlyDeals=
+// Backward compatible with ?dailyDeals=true (deals = discounted products).
+export const listProducts = asyncHandler(async (req, res) => {
+  const { category, search, featured, dailyDeals, onlyDeals, sort } = req.query;
+  const filter = {};
+
+  if (category && category !== 'All') filter.category = category;
+  if (search) filter.name = { $regex: escapeRegExp(search), $options: 'i' };
+  if (featured === 'true') filter.isFeatured = true;
+  if (dailyDeals === 'true' || onlyDeals === 'true') {
+    filter.originalPrice = { $exists: true, $ne: null, $gt: 0 };
+  }
+
+  const sortMap = {
+    newest: { createdAt: -1 },
+    'price-asc': { price: 1 },
+    'price-desc': { price: -1 },
+    rating: { ratingAverage: -1, ratingCount: -1 },
+    popular: { soldCount: -1, ratingAverage: -1 },
+    featured: { isFeatured: -1, createdAt: -1 },
+  };
+  const sortSpec = sortMap[sort] || { createdAt: -1 };
+
+  const { page, limit, skip } = parsePagination(req);
+  const [products, total] = await Promise.all([
+    Product.find(filter).sort(sortSpec).skip(skip).limit(limit),
+    Product.countDocuments(filter),
+  ]);
+
+  const host = hostOf(req);
+  const serialized = products.map((p) => serializeProduct(p, host));
+  // Deals first by biggest real discount.
+  if (dailyDeals === 'true' || onlyDeals === 'true') {
+    serialized.sort((a, b) => (b.discountPercent || 0) - (a.discountPercent || 0));
+  }
+
+  res.json({
+    products: serialized,
+    page,
+    limit,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+  });
+});
+
+// GET /api/products/:id
+export const getProduct = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Product not found');
+  const product = await Product.findById(req.params.id);
+  if (!product) throw new HttpError(404, 'Product not found');
+  res.json(serializeProduct(product, hostOf(req)));
+});
+
+// POST /api/products (supplier/admin) — JSON or multipart with optional image.
+export const createProduct = asyncHandler(async (req, res) => {
+  const fields = readProductFields(req.body || {});
+  const product = await Product.create({
+    ...fields,
+    stock: fields.stock ?? 0,
+    seller: req.user.id,
+    imageUrl: req.file?.filename || cleanString(req.body?.imageUrl, { max: 500 }) || null,
+  });
+  res.status(201).json(serializeProduct(product, hostOf(req)));
+});
+
+// PUT /api/products/:id (owner/admin)
+export const updateProduct = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Product not found');
+  const product = await Product.findById(req.params.id);
+  if (!product) throw new HttpError(404, 'Product not found');
+  assertCanManage(req, product);
+
+  Object.assign(product, readProductFields(req.body || {}, { partial: true }));
+  if (req.file?.filename) product.imageUrl = req.file.filename;
+  await product.save();
+  res.json(serializeProduct(product, hostOf(req)));
+});
+
+// DELETE /api/products/:id (owner/admin)
+export const deleteProduct = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Product not found');
+  const product = await Product.findById(req.params.id);
+  if (!product) throw new HttpError(404, 'Product not found');
+  assertCanManage(req, product);
+  await product.deleteOne();
+  res.json({ message: 'Product deleted' });
+});

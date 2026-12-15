@@ -1,46 +1,120 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
-import 'package:m2/models/product.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/product.dart';
+
+/// Shopping cart with on-device persistence (survives app restarts).
+/// Prices kept here are display-only — the backend re-prices at checkout.
 class CartProvider extends ChangeNotifier {
-  final Map<int, Map<String, dynamic>> _items = {};
+  static const String _storageKey = 'cart_items_v1';
 
-  Map<int, Map<String, dynamic>> get items => _items;
+  final Map<String, Map<String, dynamic>> _items = {};
 
-  int get itemCount => _items.length;
+  Map<String, Map<String, dynamic>> get items => _items;
+
+  /// Number of distinct product lines.
+  int get lineCount => _items.length;
+
+  /// Total number of units (used for the badge).
+  int get itemCount =>
+      _items.values.fold(0, (sum, item) => sum + ((item['quantity'] as int?) ?? 1));
 
   double get totalPrice {
     double total = 0.0;
-    _items.forEach((key, item) {
-      total += (item['product'].price ?? 0.0) * (item['quantity'] ?? 1);
+    _items.forEach((_, item) {
+      final product = item['product'] as Product;
+      total += product.price * ((item['quantity'] as int?) ?? 1);
     });
     return total;
   }
 
-  void addItem(Product product) {
-    if (_items.containsKey(product.id)) {
-      _items[product.id]!['quantity'] += 1;
-    } else {
-      _items[product.id] = {
-        'product': product,
-        'quantity': 1,
-      };
-    }
-    notifyListeners();
-  }
+  int quantityOf(String productId) =>
+      (_items[productId]?['quantity'] as int?) ?? 0;
 
-  void removeSingleItem(int productId) {
-    if (_items.containsKey(productId)) {
-      if (_items[productId]!['quantity'] > 1) {
-        _items[productId]!['quantity'] -= 1;
-      } else {
-        _items.remove(productId);
+  Future<void> loadCart() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        decoded.forEach((key, value) {
+          if (value is Map<String, dynamic> && value['product'] is Map) {
+            _items[key] = {
+              'product': Product.fromJson(
+                  Map<String, dynamic>.from(value['product'] as Map)),
+              'quantity': (value['quantity'] as num?)?.toInt() ?? 1,
+            };
+          }
+        });
       }
       notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to load cart: $e');
     }
+  }
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final serialized = _items.map(
+        (key, value) => MapEntry(key, {
+          'product': (value['product'] as Product).toJson(),
+          'quantity': value['quantity'],
+        }),
+      );
+      await prefs.setString(_storageKey, jsonEncode(serialized));
+    } catch (e) {
+      debugPrint('Failed to persist cart: $e');
+    }
+  }
+
+  void addItem(Product product, {int quantity = 1}) {
+    if (product.id.isEmpty) return;
+    if (_items.containsKey(product.id)) {
+      _items[product.id]!['quantity'] =
+          ((_items[product.id]!['quantity'] as int?) ?? 1) + quantity;
+    } else {
+      _items[product.id] = {'product': product, 'quantity': quantity};
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void removeSingleItem(String productId) {
+    final item = _items[productId];
+    if (item == null) return;
+    final qty = (item['quantity'] as int?) ?? 1;
+    if (qty > 1) {
+      item['quantity'] = qty - 1;
+    } else {
+      _items.remove(productId);
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void setQuantity(String productId, int quantity) {
+    if (quantity <= 0) {
+      _items.remove(productId);
+    } else if (_items.containsKey(productId)) {
+      _items[productId]!['quantity'] = quantity;
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void removeItem(String productId) {
+    _items.remove(productId);
+    notifyListeners();
+    _persist();
   }
 
   void clearCart() {
     _items.clear();
     notifyListeners();
+    _persist();
   }
 }

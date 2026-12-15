@@ -1,74 +1,135 @@
 import '../utils/category_image_resolver.dart';
 
 class Product {
-  final int id;
+  final String id;
   final String name;
   final String description;
   final double price;
+  final double? originalPrice;
+  final int? discountPercent;
+  final bool isDeal;
+  final String? dealEndsAt;
   final String imageUrl;
   final String category;
+  final int stock;
+  final double ratingAverage;
+  final int ratingCount;
+  final int soldCount;
+  final bool isFeatured;
+  final String? sellerName;
 
-  Product({
+  const Product({
     required this.id,
     required this.name,
     this.description = '',
     required this.price,
-    this.imageUrl = 'https://via.placeholder.com/150',
+    this.originalPrice,
+    this.discountPercent,
+    this.isDeal = false,
+    this.dealEndsAt,
+    this.imageUrl = '',
     this.category = 'General',
+    this.stock = 0,
+    this.ratingAverage = 0,
+    this.ratingCount = 0,
+    this.soldCount = 0,
+    this.isFeatured = false,
+    this.sellerName,
   });
 
-  /// Create Product object from JSON (API → App)
+  bool get inStock => stock > 0;
+  bool get hasDiscount =>
+      originalPrice != null && originalPrice! > price && originalPrice! > 0;
+  int get effectiveDiscountPercent {
+    if (discountPercent != null) return discountPercent!;
+    if (!hasDiscount) return 0;
+    return ((1 - price / originalPrice!) * 100).round();
+  }
+
+  static double _num(dynamic v, [double fallback = 0]) {
+    if (v is num) return v.toDouble();
+    return double.tryParse('$v') ?? fallback;
+  }
+
   factory Product.fromJson(Map<String, dynamic> json) {
     final category = json['category']?.toString() ?? 'General';
     final imageUrl = CategoryImageResolver.resolveProductImage(
       rawImageUrl: json['imageUrl']?.toString(),
       category: category,
     );
-
-    // Convert _id to int (if it's not an int, fallback to 0)
-    int parsedId = 0;
-    if (json['_id'] is int) {
-      parsedId = json['_id'];
-    } else {
-      parsedId = int.tryParse(json['_id']?.toString() ?? '') ?? 0;
-    }
+    final id = json['_id'] ?? json['id'];
+    final seller = json['seller'];
 
     return Product(
-      id: parsedId,
+      id: id?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      price: (json['price'] is num)
-          ? (json['price'] as num).toDouble()
-          : double.tryParse('${json['price']}') ?? 0.0,
+      price: _num(json['price']),
+      originalPrice:
+          json['originalPrice'] == null ? null : _num(json['originalPrice']),
+      discountPercent: json['discountPercent'] is num
+          ? (json['discountPercent'] as num).toInt()
+          : int.tryParse('${json['discountPercent']}'),
+      isDeal: json['isDeal'] == true,
+      dealEndsAt: json['dealEndsAt']?.toString(),
       imageUrl: imageUrl,
       category: category,
+      stock: _num(json['stock']).toInt(),
+      ratingAverage: _num(json['ratingAverage']),
+      ratingCount: _num(json['ratingCount']).toInt(),
+      soldCount: _num(json['soldCount']).toInt(),
+      isFeatured: json['isFeatured'] == true,
+      sellerName: seller is Map ? seller['name']?.toString() : null,
     );
   }
 
-  /// Convert Product object to JSON (App → API)
   Map<String, dynamic> toJson() => {
+        if (id.isNotEmpty) 'id': id,
         'name': name,
         'description': description,
         'price': price,
+        if (originalPrice != null) 'originalPrice': originalPrice,
         'imageUrl': imageUrl,
         'category': category,
+        'stock': stock,
+        'isFeatured': isFeatured,
       };
 
   Product copyWith({
-    int? id,
+    String? id,
     String? name,
     String? description,
     double? price,
+    double? originalPrice,
+    int? discountPercent,
+    bool? isDeal,
+    String? dealEndsAt,
     String? imageUrl,
     String? category,
+    int? stock,
+    double? ratingAverage,
+    int? ratingCount,
+    int? soldCount,
+    bool? isFeatured,
+    String? sellerName,
   }) {
     return Product(
       id: id ?? this.id,
       name: name ?? this.name,
       description: description ?? this.description,
       price: price ?? this.price,
+      originalPrice: originalPrice ?? this.originalPrice,
+      discountPercent: discountPercent ?? this.discountPercent,
+      isDeal: isDeal ?? this.isDeal,
+      dealEndsAt: dealEndsAt ?? this.dealEndsAt,
       imageUrl: imageUrl ?? this.imageUrl,
       category: category ?? this.category,
+      stock: stock ?? this.stock,
+      ratingAverage: ratingAverage ?? this.ratingAverage,
+      ratingCount: ratingCount ?? this.ratingCount,
+      soldCount: soldCount ?? this.soldCount,
+      isFeatured: isFeatured ?? this.isFeatured,
+      sellerName: sellerName ?? this.sellerName,
     );
   }
 

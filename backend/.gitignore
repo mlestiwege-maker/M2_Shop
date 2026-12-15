@@ -5,7 +5,8 @@
 
 # Dependencies
 node_modules/
-package-lock.json
+# NOTE: package-lock.json is intentionally NOT ignored — application
+# lockfiles must be committed so installs (and CI) are reproducible.
 yarn.lock
 
 # Logs

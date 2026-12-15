@@ -10,7 +10,7 @@ echo "M2 Shop - Building Android APK"
 echo "=========================================="
 echo ""
 
-PROJECT_DIR="/home/mufutumari/Desktop/projects/m2"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${1:-device}"
 DEVICE_ID="${2:-}"
 

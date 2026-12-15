@@ -24,7 +24,7 @@ class _RfqScreenState extends State<RfqScreen> {
   @override
   void initState() {
     super.initState();
-    _rfqs = ApiService.fetchRfqs();
+    _rfqs = ApiService.instance.fetchRfqs();
   }
 
   @override
@@ -43,7 +43,7 @@ class _RfqScreenState extends State<RfqScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _submitting = true);
-    final ok = await ApiService.submitRfq({
+    final ok = await ApiService.instance.submitRfq({
       'buyerName': _buyerController.text.trim(),
       'email': _emailController.text.trim(),
       'productName': _productController.text.trim(),
@@ -56,7 +56,7 @@ class _RfqScreenState extends State<RfqScreen> {
     if (!mounted) return;
     setState(() {
       _submitting = false;
-      _rfqs = ApiService.fetchRfqs();
+      _rfqs = ApiService.instance.fetchRfqs();
     });
 
     ScaffoldMessenger.of(context).showSnackBar(

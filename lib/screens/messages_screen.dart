@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 
 class MessagesScreen extends StatefulWidget {
@@ -19,7 +21,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   @override
   void initState() {
     super.initState();
-    _messages = ApiService.fetchMessages();
+    _messages = ApiService.instance.fetchMessages(token: context.read<AuthProvider>().token);
   }
 
   @override
@@ -32,19 +34,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   Future<void> _send() async {
-    final ok = await ApiService.sendMessage({
-      'senderName': _senderController.text.trim(),
+    final ok = await ApiService.instance.sendMessage({
       'receiverName': _receiverController.text.trim(),
       'subject': _subjectController.text.trim(),
       'body': _bodyController.text.trim(),
-    });
+    }, token: context.read<AuthProvider>().token);
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(ok ? 'Message sent.' : 'Failed to send message.')),
     );
     if (ok) {
-      setState(() => _messages = ApiService.fetchMessages());
+      setState(() => _messages = ApiService.instance.fetchMessages(
+          token: context.read<AuthProvider>().token));
       _subjectController.clear();
       _bodyController.clear();
     }

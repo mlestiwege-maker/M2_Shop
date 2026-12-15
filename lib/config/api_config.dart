@@ -47,6 +47,7 @@ class ApiConfig {
   static String get suppliersEndpoint => '$baseUrl/suppliers';
   static String get messagesEndpoint => '$baseUrl/messages';
   static String get ordersEndpoint => '$baseUrl/orders';
+  static String get categoriesEndpoint => '$baseUrl/categories';
 
   /// File upload endpoint for images
   static String get uploadEndpoint => '$baseUrl/upload';

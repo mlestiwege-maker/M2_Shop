@@ -1,273 +1,208 @@
-# M2 Shop - Professional E-Commerce Application
+# 🛍️ M2 Shop — Shop Smart. Live Better.
 
-A full-stack e-commerce application built with Flutter (frontend) and Node.js/Express (backend), designed to provide a seamless shopping experience.
-
-## 📱 Features
-
-- **User Authentication**: Secure registration and login with JWT tokens
-- **Product Catalog**: Browse products by category with search functionality
-- **Shopping Cart**: Add/remove items with persistent storage
-- **User Profiles**: Manage user information and preferences
-- **Comments & Reviews**: Leave feedback on products
-- **Complaint System**: Report issues and concerns
-- **Image Upload**: Support for product images and user profiles
-
-## 🛠️ Tech Stack
-
-### Frontend (Flutter)
-- **Framework**: Flutter 3.9.2+
-- **State Management**: Provider
-- **HTTP Client**: http package
-- **Local Storage**: shared_preferences
-- **Architecture**: Clean code with separation of concerns
-
-### Backend (Node.js)
-- **Runtime**: Node.js with ES6 modules
-- **Framework**: Express.js
-- **Database**: MongoDB
-- **Security**: Helmet, cors, bcryptjs, JWT
-- **Rate Limiting**: express-rate-limit
-- **File Uploads**: Multer
-
-## 📦 Prerequisites
-
-- Flutter SDK 3.9.2 or higher
-- Node.js 16.0 or higher
-- MongoDB 5.0 or higher
-- npm or yarn
-
-## 🚀 Getting Started
-
-### Backend Setup
-
-1. **Navigate to backend directory**:
-   ```bash
-   cd backend
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment variables** in `backend/.env`:
-   ```env
-   HOST=localhost
-   PORT=5000
-   NODE_ENV=development
-   MONGO_URI=mongodb://127.0.0.1:27017/m2_shop
-   JWT_SECRET=your_very_secure_jwt_secret_key_change_this_in_production_12345
-   JWT_EXPIRES_IN=7d
-   CORS_ORIGIN=http://localhost:3000,http://localhost:8080
-   ```
-
-4. **Start MongoDB** (if running locally):
-   ```bash
-   # macOS with Homebrew
-   brew services start mongodb-community
-   
-   # Linux
-   sudo systemctl start mongod
-   ```
-
-5. **Start the backend server**:
-   ```bash
-   # Development mode with auto-reload
-   npm run dev
-   
-   # Production mode
-   npm start
-   ```
-
-   The API will be available at: `http://localhost:5000`
-
-### Frontend Setup
-
-1. **Navigate to project root**:
-   ```bash
-   cd ..
-   ```
-
-2. **Update API Configuration** in `lib/config/api_config.dart`:
-   - Change `baseUrl` to match your backend URL
-   - For local testing: `http://localhost:5000/api`
-   - For LAN testing: Update with your machine's IP address
-
-3. **Get Flutter dependencies**:
-   ```bash
-   flutter pub get
-   ```
-
-4. **Run the application**:
-   ```bash
-   # Development
-   flutter run
-   
-   # Web
-   flutter run -d web
-   ```
-
-## 📁 Project Structure
-
-```
-m2/
-├── backend/
-│   ├── controllers/        # API endpoint handlers
-│   ├── middleware/         # Authentication & validation
-│   ├── models/            # MongoDB schemas
-│   ├── routes/            # API route definitions
-│   ├── utils/             # Utility functions
-│   ├── server.js          # Express app entry point
-│   ├── package.json       # Node dependencies
-│   └── .env               # Environment variables
-├── lib/
-│   ├── config/            # Configuration & constants
-│   ├── models/            # Data models
-│   ├── providers/         # State management (Provider)
-│   ├── screens/           # UI pages
-│   ├── services/          # API communication
-│   ├── widgets/           # Reusable UI components
-│   └── main.dart          # App entry point
-├── test/                  # Unit and widget tests
-└── pubspec.yaml          # Flutter dependencies
-```
-
-## 🔐 Security Features
-
-- **JWT Authentication**: Secure token-based authentication
-- **Password Hashing**: bcryptjs with salt rounds
-- **CORS Protection**: Configurable cross-origin requests
-- **Rate Limiting**: Prevent brute force and DDoS attacks
-- **Security Headers**: Helmet.js for HTTP header security
-- **Environment Isolation**: Sensitive data in .env files
-- **Input Validation**: Server-side validation on all endpoints
-
-## 📡 API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-
-### Products
-- `GET /api/products` - Get all products
-- `GET /api/products/:id` - Get product details
-- `POST /api/products` - Create product (authenticated)
-- `PUT /api/products/:id` - Update product (authenticated)
-- `DELETE /api/products/:id` - Delete product (authenticated)
-
-### Comments
-- `GET /api/comments` - Get all comments
-- `POST /api/comments` - Create comment (authenticated)
-
-### Complaints
-- `GET /api/complaints` - Get all complaints
-- `POST /api/complaints` - File a complaint (authenticated)
-
-### User
-- `GET /api/user/profile` - Get user profile (authenticated)
-- `PUT /api/user/profile` - Update profile (authenticated)
-
-### Health
-- `GET /health` - Server health check
-
-## 🧪 Testing
-
-### Backend
-```bash
-cd backend
-npm test
-```
-
-### Frontend
-```bash
-flutter test
-```
-
-## 📝 Environment Variables
-
-### Backend (.env)
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `HOST` | Server host | `localhost` |
-| `PORT` | Server port | `5000` |
-| `NODE_ENV` | Environment | `development` or `production` |
-| `MONGO_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017/m2_shop` |
-| `JWT_SECRET` | Secret key for JWT tokens | `your_secure_key_here` |
-| `JWT_EXPIRES_IN` | Token expiration time | `7d` |
-| `CORS_ORIGIN` | Allowed origins | `http://localhost:3000` |
-
-### Frontend (lib/config/api_config.dart)
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `baseUrl` | Backend API base URL | `http://localhost:5000/api` |
-| `requestTimeoutSeconds` | HTTP request timeout | `30` |
-| `imageBaseUrl` | Image serving URL | `http://localhost:5000/uploads` |
-
-## 🐛 Troubleshooting
-
-### MongoDB Connection Issues
-- Ensure MongoDB service is running
-- Check MONGO_URI in .env file
-- Verify network connectivity
-
-### API Connection Issues
-- Update API URL in `lib/config/api_config.dart`
-- For LAN testing, use your machine's IP (e.g., `192.168.x.x`)
-- Check firewall settings
-
-### Flutter Dependency Issues
-```bash
-flutter clean
-flutter pub get
-```
-
-### Backend Dependency Issues
-```bash
-cd backend
-rm -rf node_modules package-lock.json
-npm install
-```
-
-## 📊 Performance Optimization
-
-- Lazy loading of products
-- Image caching and optimization
-- Efficient database queries with indexes
-- Rate limiting for API protection
-- Gzip compression for responses
-
-## 🚢 Deployment
-
-### Backend Deployment
-1. Set `NODE_ENV=production` in .env
-2. Use environment variables from your hosting provider
-3. Ensure MongoDB instance is accessible
-4. Deploy using PM2 or Docker
-5. Configure CORS for production domain
-
-### Frontend Deployment
-1. Update `baseUrl` in `lib/config/api_config.dart` to production URL
-2. Build release APK: `flutter build apk --release`
-3. Build release iOS: `flutter build ios --release`
-4. Build web: `flutter build web --release`
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 👥 Contributing
-
-Contributions are welcome! Please follow these steps:
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📧 Contact & Support
-
-For issues, questions, or contributions, please open an issue on GitHub.
+A real full-stack e-commerce system: **Flutter** app (Android / iOS / Web / desktop)
+backed by a **Node.js + Express + MongoDB** API. Premium black-and-purple design,
+guest browsing, accounts for buyers and sellers, server-priced checkout,
+Cash on Delivery today and Stripe card payments when keys are configured.
 
 ---
 
-**Made with ❤️ by the Mufutumari Lestiwege**
+## ✨ Features
+
+**Shopping**
+- Splash screen with session restore, then guest-first browsing (sign-in gates checkout/profile)
+- Home: promo banner, category chips, Featured Products, Daily Deals, Popular Products, Recently Viewed
+- Categories grid with live product counts
+- Search + sort (newest, price ↑↓, rating, popular) with server-side literal search
+- Product details: photo, rating/sold, discount, stock, quantity, specifications, reviews (write/read)
+- Wishlist, compare tray + compare screen, recently viewed — all persisted on-device
+- Cart persisted across restarts, quantity steppers, free-delivery threshold
+
+**Checkout & orders (real, server-priced)**
+- Delivery address: saved addresses or a new one at checkout
+- Coupons quoted server-side (`WELCOME10` = 10% off, seeded) and re-validated at order creation
+- Payment methods from the server: **Cash on Delivery** always; **Card (Stripe)** when `STRIPE_SECRET_KEY` is set
+- Orders are priced entirely on the server (clients send product + quantity only), stock is reserved atomically
+- Order history and tracking timeline (confirmed → packed → shipped → delivered) with tracking numbers
+- Seller/admin accounts can advance order status from the app
+
+**Accounts**
+- Register as buyer or seller, login, change password
+- Forgot/reset password via emailed one-time code (SMTP when configured)
+- Edit profile, saved addresses CRUD, profile shows real orders/coupons/payment methods
+- JWT in platform secure storage (Keychain/Keystore), 8+ character password policy, validated email
+
+**Offline resilience**
+- If the backend is unreachable the app shows a clearly-labelled demo catalogue instead of a dead screen
+
+---
+
+## 🧰 Tech stack
+
+| Layer | Tech |
+|---|---|
+| Frontend | Flutter 3.x (Material 3), Provider, `http`, `shared_preferences`, `flutter_secure_storage`, `google_fonts` (Poppins), `flutter_stripe` |
+| Backend | Node.js 20+, Express 5, Mongoose 9, JWT + bcryptjs, Helmet, CORS, express-rate-limit, Multer |
+| Database | MongoDB 5+ |
+| Payments | Cash on Delivery; Stripe PaymentIntents + webhooks when configured |
+| Tests | Flutter unit/widget tests (mock HTTP), backend integration tests (`node --test` + in-memory MongoDB) |
+
+## 🎨 Design system
+
+Defined in `lib/theme/app_theme.dart` and used across every screen:
+
+| Token | Value |
+|---|---|
+| Background | `#08080D` |
+| Card surface | `#191923` |
+| Primary (purple) | `#792BFA` |
+| Text | `#FFFFFF` on `#9A9AB0` secondary |
+| Type | Poppins |
+| Navigation | Bottom tabs: Home · Categories · Wishlist · Cart · Profile |
+
+---
+
+## ⚡ Quick start
+
+### One command (whole system)
+
+```bash
+./run.sh            # MongoDB + backend (+ seed if empty) + build/install/launch the app on a USB-connected phone
+./run.sh --no-app   # backend only, no phone step
+./run.sh stop       # stop backend + MongoDB
+```
+
+`run.sh` starts MongoDB (`~/.local/share/m2-mongo`, port 27017), starts the
+backend on `0.0.0.0:5000` (logs: `logs/backend.log`), seeds the catalogue if
+it is empty, forwards the phone's `localhost:5000` to this machine with
+`adb reverse`, then builds (`flutter build apk --debug`), installs, and
+launches the app on the connected phone. Prerequisites: MongoDB and Flutter
+installed, backend `.env` present (see `.env.example`), phone connected via
+USB with USB debugging enabled. Keep the USB cable attached while using the
+app on the phone (the connection to the backend goes through it).
+
+### Manual steps
+
+### 1) Backend
+
+```bash
+cd backend
+npm install
+cp .env.example .env   # set MONGO_URI + a long JWT_SECRET
+npm run seed           # categories, suppliers, sample products, WELCOME10, admin
+npm run dev            # http://localhost:5000  (health: GET /health)
+```
+
+Seeded dev admin (development only): `admin@m2shop.local` / `Admin12345!`
+— override with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, and change it immediately.
+
+### 2) Flutter app
+
+```bash
+flutter pub get
+flutter run
+```
+
+Default API base is `http://localhost:5000/api`. Override per platform:
+
+```bash
+# Android emulator
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000/api
+# Physical phone on the same Wi-Fi (use your machine's LAN IP)
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:5000/api \
+            --dart-define=IMAGE_BASE_URL=http://192.168.1.10:5000/uploads
+# Physical phone via USB
+adb reverse tcp:5000 tcp:5000   # then the defaults work as-is
+```
+
+`./build_m2.sh [emulator|device|localhost]` builds a debug APK with the right defines baked in.
+
+### 3) Verify everything
+
+```bash
+flutter analyze && flutter test     # frontend
+cd backend && npm test              # backend (in-memory MongoDB, no setup needed)
+```
+
+CI (`.github/workflows/ci.yml`) runs both suites on every push/PR.
+
+---
+
+## 🔧 Configuration
+
+### Backend (`backend/.env`, see `.env.example`)
+
+| Variable | Purpose |
+|---|---|
+| `MONGO_URI`, `JWT_SECRET` (≥16 chars), `JWT_EXPIRES_IN` | Database + auth (server refuses to start without them) |
+| `HOST`, `PORT`, `NODE_ENV` | Listener |
+| `CORS_ORIGIN` | Comma-separated browser origins |
+| `UPLOAD_DIR` | Product-image upload folder (default `backend/uploads`, served at `/uploads`) |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `PAYMENT_CURRENCY` | **Leave blank for Cash-on-Delivery only.** See “Payments” below |
+| `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM` | Password-reset email. Blank = dev console logging only |
+| `SEED_ADMIN_EMAIL/PASSWORD` | Admin created by `npm run seed` |
+
+### Flutter (`--dart-define`)
+
+| Define | Purpose |
+|---|---|
+| `API_BASE_URL` | e.g. `https://api.your-domain.com/api` |
+| `IMAGE_BASE_URL` | e.g. `https://api.your-domain.com/uploads` |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_test_…`/`pk_live_…` to enable the in-app card sheet |
+
+---
+
+## 💳 Payments
+
+- **Cash on Delivery** works end-to-end with zero configuration: order → tracking → seller advances status.
+- **Card (Stripe)** activates when the server has keys and the app is built with a publishable key:
+  1. Create the order (`paymentMethod: "card"`) — the server creates a PaymentIntent for the exact order total.
+  2. The app presents the Stripe payment sheet with the client secret.
+  3. The server confirms via webhook (`payment_intent.succeeded` → `paymentStatus: paid`); a `/payments/confirm` fallback re-verifies with Stripe for local dev without a tunnel.
+  4. Configure the webhook endpoint `https://<your-domain>/api/payments/webhook` in the Stripe dashboard with event `payment_intent.succeeded` / `payment_intent.payment_failed`.
+  5. Test cards: `4242 4242 4242 4242`, any future date/CVC.
+- Until keys exist, the API honestly reports card as unavailable (`503`) and the UI disables it — orders are never marked paid without provider confirmation.
+
+## 📱 Release notes
+
+- **Android**: `applicationId` is `com.m2shop.app`, INTERNET permission is in the main manifest, app label is “M2 Shop”. Release signing reads `android/key.properties` (template: `key.properties.example`) and falls back to the debug key for local builds only — **create a real keystore before publishing**.
+- **Cleartext**: Android currently permits `http://` so LAN/emulator development works. Before production, deploy the API over **HTTPS**, point `API_BASE_URL` at it, and remove `android:usesCleartextTraffic="true"` from the manifest. iOS likewise requires HTTPS (ATS) in production.
+- **Web**: build with `flutter build web --release --dart-define=API_BASE_URL=https://…`.
+
+## 🗂️ Project structure
+
+```text
+m2/
+├── lib/                      # Flutter app
+│   ├── theme/                # design system (colors, gradients, Poppins theme)
+│   ├── models/               # Product, User/Address, ShopOrder, Review
+│   ├── services/             # ApiService (injectable, typed errors)
+│   ├── providers/            # Auth (secure storage), Cart (persisted), ShoppingBehavior
+│   ├── widgets/              # ProductCard, M2Logo, GradientButton, steppers…
+│   └── screens/              # Splash, Home, Categories, Detail, Cart, Checkout,
+│                             # Orders, Profile, Addresses, Auth…
+├── backend/
+│   ├── config/               # env validation, database
+│   ├── models/               # User, Product, Order, Review, Category, Coupon, …
+│   ├── controllers/          # auth, users, products, orders, reviews, payments…
+│   ├── routes/ middleware/ utils/
+│   ├── tests/                # integration tests (in-memory MongoDB)
+│   ├── seed.js  server.js
+├── test/                     # Flutter tests
+└── .github/workflows/ci.yml
+```
+
+## 🔌 API overview (base `/api`)
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/register|login|forgot-password|reset-password`, `POST /auth/logout` |
+| User | `GET/PUT /user`, `PUT /user/password`, `POST/DELETE /user/addresses[/:id]` |
+| Catalogue | `GET /categories`, `GET/POST/PUT/DELETE /products[/:id]` (seller/admin create), `GET/POST/DELETE /products/:id/reviews[/:reviewId]` |
+| Commerce | `POST /coupons/quote`, `GET /coupons/active`, `POST/GET /orders`, `GET /orders/:id`, `PATCH /orders/:id/status` |
+| Payments | `GET /payments/methods`, `POST /payments/create-intent|confirm|webhook` |
+| Marketplace | `GET/POST /suppliers`, `POST/GET /rfqs`, `POST/GET /messages`, `POST /contact` |
+| Health | `GET /health` → `{status, database, uptimeSeconds}` |
+
+Products support `?category=&search=&sort=&featured=&dailyDeals=&page=&limit=`.
+Errors are `{ "error": "…" }` with proper status codes (400 validation, 401/403 auth, 404, 409 duplicates).

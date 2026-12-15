@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main, redesign/real-app]
+  pull_request:
+
+jobs:
+  flutter:
+    name: Flutter analyze + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Pinned to the toolchain this codebase is developed/verified
+          # against. Newer Flutter versions deprecate APIs used here
+          # (e.g. package:flutter/material.dart in 3.50) and would fail
+          # analysis for unrelated reasons — bump deliberately.
+          flutter-version: '3.38.3'
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Test (in-memory MongoDB)
+        working-directory: backend
+        run: npm test

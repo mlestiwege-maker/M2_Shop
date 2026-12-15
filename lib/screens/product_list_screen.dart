@@ -1,157 +1,178 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
 import '../models/product.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/product_card.dart';
+import '../widgets/responsive_grid.dart';
+import '../widgets/state_panels.dart';
 import 'product_detail_screen.dart';
-import '../utils/category_image_resolver.dart';
 
+/// Browse/search/filter products with sorting.
 class ProductListScreen extends StatefulWidget {
-  const ProductListScreen({super.key});
+  const ProductListScreen({
+    super.key,
+    this.initialCategory,
+    this.initialSearch,
+    this.title,
+  });
+
+  final String? initialCategory;
+  final String? initialSearch;
+  final String? title;
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
 }
 
 class _ProductListScreenState extends State<ProductListScreen> {
-  late Future<List<Product>> _productsFuture;
+  static const _sorts = <String, String>{
+    'newest': 'Newest',
+    'price-asc': 'Price ↑',
+    'price-desc': 'Price ↓',
+    'rating': 'Top rated',
+    'popular': 'Popular',
+    'featured': 'Featured',
+  };
+
+  late final TextEditingController _searchController;
+  List<Product> _products = const [];
+  bool _loading = true;
+  String? _error;
+  String _sort = 'newest';
+  String? _category;
 
   @override
   void initState() {
     super.initState();
-    _productsFuture = ApiService.fetchProducts();
+    _searchController = TextEditingController(text: widget.initialSearch ?? '');
+    _category = widget.initialCategory;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final products = await ApiService.instance.fetchProducts(
+        category: _category,
+        search: _searchController.text.trim().isEmpty
+            ? null
+            : _searchController.text.trim(),
+        sort: _sort,
+      );
+      if (!mounted) return;
+      setState(() {
+        _products = products;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Products'),
-        centerTitle: true,
-        backgroundColor: Colors.black87,
-      ),
-      backgroundColor: Colors.grey[900],
-      body: FutureBuilder<List<Product>>(
-        future: _productsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: Colors.deepPurpleAccent),
-            );
-          } else if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                'Error: ${snapshot.error}',
-                style: const TextStyle(color: Colors.redAccent),
-              ),
-            );
-          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(
-              child: Text(
-                'No products available.',
-                style: TextStyle(color: Colors.white70),
-              ),
-            );
-          }
-
-          final products = snapshot.data!;
-
-          return GridView.builder(
-            padding: const EdgeInsets.all(8.0),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 0.7,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              final product = products[index];
-
-              return GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ProductDetailScreen(product: product),
-                    ),
-                  );
-                },
-                child: Card(
-                  color: Colors.grey[850],
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Product image
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(16),
-                          ),
-                          child: product.imageUrl.isEmpty
-                              ? SvgPicture.asset(
-                                  CategoryImageResolver.byCategoryAsset(product.category),
-                                  fit: BoxFit.cover,
-                                )
-                              : Image.network(
-                                  product.imageUrl,
-                                  fit: BoxFit.cover,
-                                  // Show a loading spinner while the image loads
-                                  loadingBuilder: (context, child, progress) {
-                                    if (progress == null) return child;
-                                    return const Center(
-                                      child: CircularProgressIndicator(
-                                        color: Colors.deepPurpleAccent,
-                                      ),
-                                    );
-                                  },
-                                  // Fallback if network image fails
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return SvgPicture.asset(
-                                      CategoryImageResolver.byCategoryAsset(product.category),
-                                      fit: BoxFit.cover,
-                                    );
-                                  },
-                                ),
-                        ),
-                      ),
-
-                      // Product info
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              product.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '\$${product.price.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: Colors.tealAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
+        title: Text(widget.title ??
+            (_category != null ? _category! : 'Products')),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.sort_rounded),
+            tooltip: 'Sort',
+            initialValue: _sort,
+            onSelected: (value) {
+              setState(() => _sort = value);
+              _load();
             },
-          );
-        },
+            itemBuilder: (context) => _sorts.entries
+                .map((e) => PopupMenuItem(value: e.key, child: Text(e.value)))
+                .toList(),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _load(),
+              decoration: InputDecoration(
+                hintText: 'Search products...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () {
+                          _searchController.clear();
+                          _load();
+                        },
+                      ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                        color: AppColors.primaryLight),
+                  )
+                : _error != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: ErrorStateCard(message: _error!, onRetry: _load),
+                      )
+                    : _products.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: EmptyStateCard(
+                              icon: Icons.search_off_rounded,
+                              title: 'No products found',
+                              subtitle:
+                                  'Try a different search term or category.',
+                            ),
+                          )
+                        : RefreshIndicator(
+                            color: AppColors.primaryLight,
+                            onRefresh: _load,
+                            child: GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                              gridDelegate: ResponsiveProductGrid.delegate(
+                                context,
+                                minChildWidth: 160,
+                                childAspectRatio: 0.68,
+                              ),
+                              itemCount: _products.length,
+                              itemBuilder: (context, index) => ProductCard(
+                                product: _products[index],
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ProductDetailScreen(
+                                        product: _products[index]),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+          ),
+        ],
       ),
     );
   }

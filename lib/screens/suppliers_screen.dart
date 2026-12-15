@@ -14,7 +14,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   @override
   void initState() {
     super.initState();
-    _future = ApiService.fetchSuppliers();
+    _future = ApiService.instance.fetchSuppliers();
   }
 
   @override

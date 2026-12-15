@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 
 class BuyerDashboardScreen extends StatefulWidget {
@@ -15,8 +17,9 @@ class _BuyerDashboardScreenState extends State<BuyerDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _orders = ApiService.fetchOrders();
-    _rfqs = ApiService.fetchRfqs();
+    final token = context.read<AuthProvider>().token;
+    _orders = ApiService.instance.fetchOrders(token: token);
+    _rfqs = ApiService.instance.fetchRfqs(token: token);
   }
 
   @override

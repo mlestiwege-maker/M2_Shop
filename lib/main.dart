@@ -1,21 +1,43 @@
-// lib/main.dart
 import 'package:flutter/material.dart';
+import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:provider/provider.dart';
-import 'package:m2/providers/cart_provider.dart';
-import 'package:m2/providers/auth_provider.dart';
-import 'package:m2/screens/login_screen.dart';
-import 'package:m2/screens/main_screen.dart';
-import 'package:m2/screens/register_screen.dart';
-import 'package:m2/screens/profile_screen.dart';
-import 'package:m2/screens/contact_screen.dart';
-import 'package:m2/screens/suppliers_screen.dart';
-import 'package:m2/screens/rfq_screen.dart';
-import 'package:m2/screens/buyer_dashboard_screen.dart';
-import 'package:m2/screens/supplier_dashboard_screen.dart';
-import 'package:m2/screens/messages_screen.dart';
-import 'package:m2/screens/order_tracking_screen.dart';
 
-void main() {
+import 'providers/auth_provider.dart';
+import 'providers/cart_provider.dart';
+import 'providers/shopping_behavior_provider.dart';
+import 'screens/addresses_screen.dart';
+import 'screens/buyer_dashboard_screen.dart';
+import 'screens/cart_screen.dart';
+import 'screens/checkout_screen.dart';
+import 'screens/compare_screen.dart';
+import 'screens/contact_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/main_screen.dart';
+import 'screens/messages_screen.dart';
+import 'screens/notifications_screen.dart';
+import 'screens/orders_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/recently_viewed_screen.dart';
+import 'screens/register_screen.dart';
+import 'screens/rfq_screen.dart';
+import 'screens/splash_screen.dart';
+import 'screens/supplier_dashboard_screen.dart';
+import 'screens/suppliers_screen.dart';
+import 'screens/wishlist_screen.dart';
+import 'theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Optional: enables the Stripe payment sheet when a publishable key is
+  // supplied at build time, e.g.
+  //   flutter run --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...
+  // Cash on Delivery works without any keys.
+  const stripePublishableKey = String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
+  if (stripePublishableKey.isNotEmpty) {
+    Stripe.publishableKey = stripePublishableKey;
+  }
+
   runApp(const MyApp());
 }
 
@@ -26,57 +48,35 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => CartProvider()),
-        ChangeNotifierProvider(create: (_) => AuthProvider()..loadToken()),
+        ChangeNotifierProvider(create: (_) => CartProvider()..loadCart()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()..loadSession()),
+        ChangeNotifierProvider(
+            create: (_) => ShoppingBehaviorProvider()..loadState()),
       ],
-      child: Consumer<AuthProvider>(
-        builder: (context, auth, _) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            title: 'M2 Shop',
-            theme: ThemeData(
-              brightness: Brightness.dark,
-              primaryColor: Colors.black,
-              scaffoldBackgroundColor: Colors.black,
-              cardColor: Colors.grey[900],
-              elevatedButtonTheme: ElevatedButtonThemeData(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-              ),
-              inputDecorationTheme: InputDecorationTheme(
-                filled: true,
-                fillColor: Colors.grey[850],
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                labelStyle: const TextStyle(color: Colors.white70),
-                prefixIconColor: Colors.white70,
-              ),
-            ),
-            // Professional guest-first flow:
-            // let users browse first, then authenticate when needed.
-            home: const MainScreen(),
-            routes: {
-              '/login': (_) => const LoginScreen(),
-              '/register': (_) => const RegisterScreen(),
-              '/profile': (_) => const ProfileScreen(),
-              '/main': (_) => const MainScreen(),
-              '/contact': (_) => const ContactScreen(),
-              '/suppliers': (_) => const SuppliersScreen(),
-              '/rfq': (_) => const RfqScreen(),
-              '/buyer-dashboard': (_) => const BuyerDashboardScreen(),
-              '/supplier-dashboard': (_) => const SupplierDashboardScreen(),
-              '/messages': (_) => const MessagesScreen(),
-              '/orders': (_) => const OrderTrackingScreen(),
-            },
-          );
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'M2 Shop',
+        theme: AppTheme.dark(),
+        home: const SplashScreen(),
+        routes: {
+          '/login': (_) => const LoginScreen(),
+          '/register': (_) => const RegisterScreen(),
+          '/profile': (_) => const ProfileScreen(),
+          '/main': (_) => const MainScreen(),
+          '/cart': (_) => const CartScreen(),
+          '/checkout': (_) => const CheckoutScreen(),
+          '/orders': (_) => const OrdersScreen(),
+          '/addresses': (_) => const AddressesScreen(),
+          '/notifications': (_) => const NotificationsScreen(),
+          '/contact': (_) => const ContactScreen(),
+          '/suppliers': (_) => const SuppliersScreen(),
+          '/rfq': (_) => const RfqScreen(),
+          '/buyer-dashboard': (_) => const BuyerDashboardScreen(),
+          '/supplier-dashboard': (_) => const SupplierDashboardScreen(),
+          '/messages': (_) => const MessagesScreen(),
+          '/wishlist': (_) => const WishlistScreen(),
+          '/recently-viewed': (_) => const RecentlyViewedScreen(),
+          '/compare': (_) => const CompareScreen(),
         },
       ),
     );
