@@ -460,7 +460,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         ],
                         const SizedBox(height: 14),
                         _specRow('Category', product.category),
-                        if (product.sellerName != null)
+                        if (product.storeName != null)
+                          _specRow('Sold by', product.storeName!)
+                        else if (product.sellerName != null)
                           _specRow('Sold by', product.sellerName!),
                         _specRow(
                           'Availability',

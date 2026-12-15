@@ -8,6 +8,7 @@ const categorySchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 300, default: '' },
     // Material icon key used by the Flutter client (e.g. "devices", "checkroom").
     icon: { type: String, trim: true, default: 'shopping_bag' },
+    parent: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null, index: true },
     sortOrder: { type: Number, default: 0 },
   },
   { timestamps: true },

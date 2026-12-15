@@ -15,11 +15,13 @@ class ProductListScreen extends StatefulWidget {
     this.initialCategory,
     this.initialSearch,
     this.title,
+    this.storeId,
   });
 
   final String? initialCategory;
   final String? initialSearch;
   final String? title;
+  final String? storeId;
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
@@ -63,6 +65,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     });
     try {
       final products = await ApiService.instance.fetchProducts(
+        store: widget.storeId,
         category: _category,
         search: _searchController.text.trim().isEmpty
             ? null

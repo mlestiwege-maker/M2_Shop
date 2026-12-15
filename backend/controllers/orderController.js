@@ -12,6 +12,13 @@ import { getStoreSettings } from '../models/settingsModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { cleanString, cleanQuantity } from '../utils/validate.js';
 import { isPrivileged } from '../middleware/roles.js';
+import SellerOrder from '../models/sellerOrderModel.js';
+import {
+  splitOrderBySeller,
+  releaseSellerEarnings,
+  reverseSellerEarnings,
+  recomputeMasterStatus,
+} from '../utils/marketplace.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -235,6 +242,11 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   await recordTransaction(order, paymentMethod);
+
+  // Multi-vendor split: one seller order (+ commission ledger row,
+  // delivery assignment, wallet pending balance) per store. The
+  // allocated discount is coupon + loyalty, split pro-rata by gross.
+  await splitOrderBySeller(order, lines, discountAmount + loyaltyDiscount);
   await notifyUser(
     req.user.id,
     'order',
@@ -276,6 +288,17 @@ async function applyCancellation(order) {
     { order: order._id, status: { $in: ['pending', 'initiated', 'paid'] } },
     { status: wasPaid ? 'refunded' : 'cancelled' },
   );
+  // Cancel each seller slice and reverse its pending earnings.
+  const sellerOrders = await SellerOrder.find({ customerOrder: order._id });
+  for (const so of sellerOrders) {
+    if (so.status === 'cancelled') continue;
+    so.status = 'cancelled';
+    // eslint-disable-next-line no-await-in-loop
+    await so.save();
+    // eslint-disable-next-line no-await-in-loop
+    await reverseSellerEarnings(so);
+  }
+
   // Refund redeemed loyalty points on cancellation.
   if (order.loyaltyPointsRedeemed > 0) {
     await User.findByIdAndUpdate(order.user, {
@@ -337,6 +360,26 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
         await order.save();
       }
     }
+  }
+
+  // Keep seller slices in step with the master status.
+  if (status === 'delivered' || status === 'shipped' || status === 'packed') {
+    const sellerOrders = await SellerOrder.find({
+      customerOrder: order._id,
+      status: { $nin: ['cancelled', 'delivered'] },
+    });
+    for (const so of sellerOrders) {
+      so.status = status;
+      if (trackingNumber) so.trackingNumber = trackingNumber;
+      if (status === 'delivered') so.deliveredAt = new Date();
+      // eslint-disable-next-line no-await-in-loop
+      await so.save();
+      if (status === 'delivered') {
+        // eslint-disable-next-line no-await-in-loop
+        await releaseSellerEarnings(so);
+      }
+    }
+    await recomputeMasterStatus(order);
   }
 
   if (status !== previousStatus) {

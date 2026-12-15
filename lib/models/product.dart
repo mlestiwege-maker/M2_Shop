@@ -37,6 +37,9 @@ class Product {
   final int soldCount;
   final bool isFeatured;
   final String? sellerName;
+  final String? storeId;
+  final String? storeName;
+  final String? storeSlug;
 
   const Product({
     required this.id,
@@ -58,6 +61,9 @@ class Product {
     this.soldCount = 0,
     this.isFeatured = false,
     this.sellerName,
+    this.storeId,
+    this.storeName,
+    this.storeSlug,
   });
 
   bool get inStock => stock > 0;
@@ -127,6 +133,14 @@ class Product {
       soldCount: _num(json['soldCount']).toInt(),
       isFeatured: json['isFeatured'] == true,
       sellerName: seller is Map ? seller['name']?.toString() : null,
+      storeId: json['store'] is Map
+          ? (json['store'] as Map)['_id']?.toString() ??
+              (json['store'] as Map)['id']?.toString()
+          : json['store']?.toString(),
+      storeName:
+          json['store'] is Map ? (json['store'] as Map)['name']?.toString() : null,
+      storeSlug:
+          json['store'] is Map ? (json['store'] as Map)['slug']?.toString() : null,
     );
   }
 
@@ -165,6 +179,9 @@ class Product {
     int? soldCount,
     bool? isFeatured,
     String? sellerName,
+    String? storeId,
+    String? storeName,
+    String? storeSlug,
   }) {
     return Product(
       id: id ?? this.id,
@@ -186,6 +203,9 @@ class Product {
       soldCount: soldCount ?? this.soldCount,
       isFeatured: isFeatured ?? this.isFeatured,
       sellerName: sellerName ?? this.sellerName,
+      storeId: storeId ?? this.storeId,
+      storeName: storeName ?? this.storeName,
+      storeSlug: storeSlug ?? this.storeSlug,
     );
   }
 

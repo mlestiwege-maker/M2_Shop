@@ -13,6 +13,8 @@ import { PAYNOW_METHODS } from '../models/orderModel.js';
 import { notifyUser } from '../models/notificationModel.js';
 import { getStoreSettings, serializeSettings } from '../models/settingsModel.js';
 import { logAudit } from '../models/auditLogModel.js';
+import SellerOrder from '../models/sellerOrderModel.js';
+import { reverseSellerEarnings } from '../utils/marketplace.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { isPaynowConfigured, initiatePaynowTransaction, pollPaynowTransaction, paynowCurrency } from '../utils/paynow.js';
 
@@ -355,6 +357,12 @@ export const refundOrderPayment = asyncHandler(async (req, res) => {
     { order: order._id, status: 'paid' },
     { status: 'refunded' },
   );
+  // Reverse seller earnings for every slice of this order.
+  const sellerOrders = await SellerOrder.find({ customerOrder: order._id });
+  for (const so of sellerOrders) {
+    // eslint-disable-next-line no-await-in-loop
+    await reverseSellerEarnings(so);
+  }
   await logAudit(req, 'payment.refund', 'order', order._id, { amount: order.total });
   await notifyUser(
     order.user,

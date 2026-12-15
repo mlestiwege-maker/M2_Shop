@@ -3,6 +3,7 @@ import Category from '../models/categoryModel.js';
 import Product from '../models/productModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { cleanString } from '../utils/validate.js';
+import { logAudit } from '../models/auditLogModel.js';
 
 // GET /api/categories — includes live product counts for the category grid.
 export const listCategories = asyncHandler(async (_req, res) => {
@@ -18,6 +19,7 @@ export const listCategories = asyncHandler(async (_req, res) => {
       slug: c.slug,
       description: c.description || '',
       icon: c.icon || 'shopping_bag',
+      parent: c.parent ? String(c.parent) : null,
       productCount: countByName.get(c.name) || 0,
     })),
   );
@@ -29,11 +31,19 @@ export const createCategory = asyncHandler(async (req, res) => {
   if (!name) throw new HttpError(400, 'Category name is required');
   const existing = await Category.findOne({ name });
   if (existing) throw new HttpError(409, 'Category already exists');
+  let parent = null;
+  if (req.body?.parentId) {
+    const parentDoc = await Category.findById(req.body.parentId).catch(() => null);
+    if (!parentDoc) throw new HttpError(400, 'Parent category not found');
+    parent = parentDoc._id;
+  }
   const category = await Category.create({
     name,
     description: cleanString(req.body?.description, { max: 300 }),
     icon: cleanString(req.body?.icon, { max: 40 }) || 'shopping_bag',
     sortOrder: Number(req.body?.sortOrder) || 0,
+    parent,
   });
+  await logAudit(req, 'category.create', 'category', category._id, { name });
   res.status(201).json(category);
 });

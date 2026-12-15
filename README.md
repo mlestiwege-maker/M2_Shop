@@ -35,6 +35,19 @@ Cash on Delivery today and Stripe card payments when keys are configured.
 **Offline resilience**
 - If the backend is unreachable the app shows a clearly-labelled demo catalogue instead of a dead screen
 
+**Marketplace (multi-vendor)**
+- Sellers register, create a store (pending → admin-approved), and only then can sell — enforced by the backend
+- One checkout, many sellers: the backend splits each customer order into per-store seller orders behind the scenes
+- Commission ledger per seller order (store override or marketplace default %, admin-configurable), seller wallets with pending → available release on delivery, and payout requests an admin pays/rejects
+- Delivery couriers (delivery role) get assigned seller orders and update pick-up/delivery status, syncing customer tracking
+- Product Q&A, support tickets with threaded replies, category hierarchy (sub-categories)
+- Store discovery in the app (“Our Stores”), sold-by-store on product pages
+
+**Seller & Admin web dashboard** (`web-dashboard/`, React + TypeScript, served by the backend at `/dashboard`)
+- Sellers: store management + logo upload, product CRUD with photo upload and stock controls, order processing, wallet/payouts, earnings chart, product reviews
+- Admins: marketplace overview (revenue, commission, 7-day sales chart), store approval/suspension + per-store commission rates, user/role management, commission ledger, payout processing, delivery assignment, support inbox, store settings (fees/commission/support/bank details), audit log
+- Build: `cd web-dashboard && npm install && npm run build` (`run.sh` builds it automatically when missing; dev mode proxies `/api` to the backend via Vite)
+
 ---
 
 ## 🧰 Tech stack
@@ -44,7 +57,8 @@ Cash on Delivery today and Stripe card payments when keys are configured.
 | Frontend | Flutter 3.x (Material 3), Provider, `http`, `shared_preferences`, `flutter_secure_storage`, `google_fonts` (Poppins), `flutter_stripe` |
 | Backend | Node.js 20+, Express 5, Mongoose 9, JWT + bcryptjs, Helmet, CORS, express-rate-limit, Multer |
 | Database | MongoDB 5+ |
-| Payments | Cash on Delivery; Stripe PaymentIntents + webhooks when configured |
+| Payments | Cash on Delivery; Stripe cards; Paynow EcoCash/OneMoney/InnBucks; bank transfer (all provider-verified, see below) |
+| Dashboards | React + TypeScript + Vite (seller/admin web app in `web-dashboard/`) |
 | Tests | Flutter unit/widget tests (mock HTTP), backend integration tests (`node --test` + in-memory MongoDB) |
 
 ## 🎨 Design system
@@ -152,9 +166,20 @@ CI (`.github/workflows/ci.yml`) runs both suites on every push/PR.
 
 ---
 
+## 🖥️ Web dashboards
+
+Open `http://localhost:5000/dashboard` (after `./run.sh`) and sign in with a
+seller or admin account (the app's customers use the mobile/web app).
+Seller accounts are created by registering in the app with the **Sell**
+option; admins approve their store from **Admin → Stores**. Delivery
+couriers are users whose role an admin sets to **Delivery** (Users page);
+assign them from **Admin → Deliveries**.
+
 ## 💳 Payments
 
 - **Cash on Delivery** works end-to-end with zero configuration: order → tracking → seller advances status.
+- **Mobile money (EcoCash / OneMoney / InnBucks)** runs through **Paynow** when `PAYNOW_INTEGRATION_ID` + `PAYNOW_INTEGRATION_KEY` are set on the backend: the server initiates the transaction, the customer approves it (browser/prompt), and the server polls Paynow to confirm before marking the order paid. Until keys are configured those channels are honestly disabled in the UI. Verify against a Paynow merchant test account before going live.
+- **Bank transfer** is always offered when instructions are configured in Admin → Store settings; the order records as pending until an admin confirms receipt (refunds are processed from Admin → Commissions & Payouts / the refund endpoint).
 - **Card (Stripe)** activates when the server has keys and the app is built with a publishable key:
   1. Create the order (`paymentMethod: "card"`) — the server creates a PaymentIntent for the exact order total.
   2. The app presents the Stripe payment sheet with the client secret.
@@ -202,6 +227,9 @@ m2/
 | Commerce | `POST /coupons/quote`, `GET /coupons/active`, `POST/GET /orders`, `GET /orders/:id`, `PATCH /orders/:id/status` |
 | Payments | `GET /payments/methods`, `POST /payments/create-intent|confirm|webhook` |
 | Marketplace | `GET/POST /suppliers`, `POST/GET /rfqs`, `POST/GET /messages`, `POST /contact` |
+| Stores & sellers | `GET /stores`, `GET /stores/:slug`, `GET/POST/PUT /stores/mine`, `POST /stores/mine/logo`, `GET /seller/stats|orders|wallet|payouts`, `PATCH /seller/orders/:id/status`, `POST /seller/payouts` |
+| Delivery & support | `GET /deliveries`, `PATCH /deliveries/:id/assign|status`, `POST/GET /support`, `GET /support/:id`, `POST /support/:id/replies` |
+| Admin | `GET /admin/stats|users|stores|commissions|payouts|reviews|audit`, `PATCH /admin/users/:id/role`, `PATCH /admin/stores/:id`, `PATCH /admin/payouts/:id` |
 | Health | `GET /health` → `{status, database, uptimeSeconds}` |
 
 Products support `?category=&search=&sort=&featured=&dailyDeals=&page=&limit=`.

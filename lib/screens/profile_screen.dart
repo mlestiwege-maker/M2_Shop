@@ -7,13 +7,16 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/gradient_button.dart';
 import 'addresses_screen.dart';
-import 'contact_screen.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'messages_screen.dart';
 import 'notifications_screen.dart';
+import 'delivery_screen.dart';
+import 'my_store_screen.dart';
 import 'payment_history_screen.dart';
+import 'seller_orders_screen.dart';
+import 'support_screen.dart';
 import 'orders_screen.dart';
 import 'supplier_dashboard_screen.dart';
 
@@ -278,8 +281,32 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.help_outline_rounded,
             title: 'Help & Support',
             onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const ContactScreen())),
+                MaterialPageRoute(builder: (_) => const SupportScreen())),
           ),
+          if (auth.isSupplier) ...[
+            _settingsTile(
+              context,
+              icon: Icons.storefront_outlined,
+              title: 'My Store',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const MyStoreScreen())),
+            ),
+            _settingsTile(
+              context,
+              icon: Icons.receipt_long_outlined,
+              title: 'Seller Orders & Wallet',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const SellerOrdersScreen())),
+            ),
+          ],
+          if (auth.role == 'delivery')
+            _settingsTile(
+              context,
+              icon: Icons.local_shipping_outlined,
+              title: 'My Deliveries',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const DeliveryScreen())),
+            ),
           if (auth.isAdmin)
             _settingsTile(
               context,

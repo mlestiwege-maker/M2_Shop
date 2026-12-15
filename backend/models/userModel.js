@@ -36,10 +36,10 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password is required'],
       minlength: [8, 'Password must be at least 8 characters'],
     },
-    // buyer: shops · supplier: sells · admin: operates the platform
+    // buyer: shops · supplier: sells · admin: operates the platform · delivery: courier
     role: {
       type: String,
-      enum: ['buyer', 'supplier', 'admin'],
+      enum: ['buyer', 'supplier', 'admin', 'delivery'],
       default: 'buyer',
       index: true,
     },

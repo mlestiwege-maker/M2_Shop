@@ -11,6 +11,9 @@ import '../models/payment_transaction.dart';
 import '../models/product.dart';
 import '../models/question.dart';
 import '../models/review.dart';
+import '../models/seller_order.dart';
+import '../models/store.dart';
+import '../models/support_ticket.dart';
 import '../models/store_settings.dart';
 import '../models/user.dart';
 
@@ -429,11 +432,13 @@ class ApiService {
     String? search,
     String? sort,
     bool? featured,
+    String? store,
   }) async {
     if (_backendTemporarilyUnavailable()) {
-      return _filterDemo(_demoProducts(), category, search, sort)
+      final demo = _filterDemo(_demoProducts(), category, search, sort)
           .where((p) => featured != true || p.isFeatured)
           .toList();
+      return store == null ? demo : const [];
     }
     try {
       final query = <String, String>{
@@ -441,6 +446,7 @@ class ApiService {
         if (search != null && search.isNotEmpty) 'search': search,
         if (sort != null) 'sort': sort,
         if (featured == true) 'featured': 'true',
+        if (store != null) 'store': store,
       };
       final data = await _send('GET', _uri(ApiConfig.productsEndpoint, query));
       final products = _parseProductList(data);
@@ -877,6 +883,201 @@ class ApiService {
           'description': description,
           'minSubtotal': minSubtotal,
         });
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Marketplace: stores, seller console, deliveries, support
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> _multipart(
+    String method,
+    String url,
+    String token,
+    Map<String, String> fields, {
+    List<int>? imageBytes,
+    String? filename,
+  }) async {
+    final request = http.MultipartRequest(method, Uri.parse(url));
+    request.headers['Authorization'] = 'Bearer $token';
+    request.fields.addAll(fields);
+    if (imageBytes != null) {
+      request.files.add(http.MultipartFile.fromBytes('image', imageBytes,
+          filename: filename ?? 'image.png'));
+    }
+    final streamed = await _client.send(request).timeout(
+        Duration(seconds: ApiConfig.requestTimeoutSeconds));
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {}
+      throw ApiException(_errorMessage(decoded, response.statusCode),
+          statusCode: response.statusCode);
+    }
+    _markBackendAvailable();
+    if (response.body.isEmpty) return {};
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<List<StoreProfile>> fetchStores() async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/stores'));
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(StoreProfile.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<StoreProfile?> fetchMyStore(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/stores/mine'),
+        token: token);
+    if (data is Map) return StoreProfile.fromJson(Map<String, dynamic>.from(data));
+    return null;
+  }
+
+  Future<StoreProfile> createMyStore(String token, StoreProfile draft) async {
+    final data = await _send('POST', _uri('${ApiConfig.baseUrl}/stores/mine'),
+        token: token, body: draft.toJson());
+    return StoreProfile.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<StoreProfile> updateMyStore(String token, StoreProfile draft) async {
+    final data = await _send('PUT', _uri('${ApiConfig.baseUrl}/stores/mine'),
+        token: token, body: draft.toJson());
+    return StoreProfile.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<StoreProfile> uploadStoreLogo(
+      String token, List<int> bytes, String filename) async {
+    final data = await _multipart(
+        'POST', '${ApiConfig.baseUrl}/stores/mine/logo', token, {},
+        imageBytes: bytes, filename: filename);
+    return StoreProfile.fromJson(data);
+  }
+
+  Future<List<SellerOrder>> fetchSellerOrders(String token, {String? status}) async {
+    final data = await _send(
+      'GET',
+      _uri('${ApiConfig.baseUrl}/seller/orders',
+          {if (status != null) 'status': status}),
+      token: token,
+    );
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(SellerOrder.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<SellerOrder> updateSellerOrderStatus(
+      String token, String sellerOrderId, String status,
+      {String? trackingNumber}) async {
+    final data = await _send(
+      'PATCH',
+      _uri('${ApiConfig.baseUrl}/seller/orders/$sellerOrderId/status'),
+      token: token,
+      body: {
+        'status': status,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
+      },
+    );
+    return SellerOrder.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Map<String, dynamic>> fetchSellerStats(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/seller/stats'),
+        token: token);
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<SellerWallet> fetchSellerWallet(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/seller/wallet'),
+        token: token);
+    return SellerWallet.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<Payout>> fetchMyPayouts(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/seller/payouts'),
+        token: token);
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(Payout.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<Payout> requestPayout(String token, double amount, String method) async {
+    final data = await _send('POST', _uri('${ApiConfig.baseUrl}/seller/payouts'),
+        token: token, body: {'amount': amount, 'method': method});
+    return Payout.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<bool> createProductWithImage(
+    String token,
+    Product product, {
+    List<int>? imageBytes,
+    String? filename,
+  }) async {
+    try {
+      await _multipart('POST', ApiConfig.productsEndpoint, token, {
+        'name': product.name,
+        'description': product.description,
+        'price': product.price.toString(),
+        if (product.originalPrice != null)
+          'originalPrice': product.originalPrice.toString(),
+        'category': product.category,
+        'stock': product.stock.toString(),
+        'specifications': jsonEncode(product.specifications),
+        'variants': jsonEncode(
+            product.variants.map((v) => v.toJson()).toList()),
+      }, imageBytes: imageBytes, filename: filename);
+      return true;
+    } catch (e) {
+      _logThrottled('request:createProduct', 'Request issue (createProduct): $e');
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDeliveries(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/deliveries'),
+        token: token);
+    if (data is List) return data.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<void> updateDeliveryStatus(
+      String token, String deliveryId, String status) async {
+    await _send('PATCH',
+        _uri('${ApiConfig.baseUrl}/deliveries/$deliveryId/status'),
+        token: token, body: {'status': status});
+  }
+
+  Future<List<SupportTicket>> fetchSupportTickets(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/support'),
+        token: token);
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(SupportTicket.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<SupportTicket> createSupportTicket(
+    String token, {
+    required String subject,
+    required String message,
+    String category = 'other',
+  }) async {
+    final data = await _send('POST', _uri('${ApiConfig.baseUrl}/support'),
+        token: token,
+        body: {'subject': subject, 'message': message, 'category': category});
+    return SupportTicket.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<SupportTicket> replySupportTicket(
+      String token, String ticketId, String message) async {
+    final data = await _send(
+        'POST', _uri('${ApiConfig.baseUrl}/support/$ticketId/replies'),
+        token: token, body: {'message': message});
+    return SupportTicket.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   // ---------------------------------------------------------------------------
