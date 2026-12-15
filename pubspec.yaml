@@ -31,9 +31,31 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
 
   assets:
     - assets/images/
+
+# Regenerate with: dart run flutter_launcher_icons:create
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "icon.png"
+  web:
+    generate: true
+    image_path: "icon.png"
+    background_color: "#08080D"
+    theme_color: "#792BFA"
+  windows:
+    generate: true
+    image_path: "icon.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "icon.png"
+  linux:
+    generate: true
+    image_path: "icon.png"
