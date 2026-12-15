@@ -17,7 +17,12 @@ import 'screens/main_screen.dart';
 import 'screens/messages_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/orders_screen.dart';
+import 'screens/delivery_screen.dart';
+import 'screens/my_store_screen.dart';
 import 'screens/payment_history_screen.dart';
+import 'screens/seller_orders_screen.dart';
+import 'screens/stores_screen.dart';
+import 'screens/support_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/recently_viewed_screen.dart';
 import 'screens/register_screen.dart';
@@ -72,6 +77,11 @@ class MyApp extends StatelessWidget {
           '/notifications': (_) => const NotificationsScreen(),
           '/transactions': (_) => const PaymentHistoryScreen(),
           '/admin': (_) => const AdminDashboardScreen(),
+          '/stores': (_) => const StoresScreen(),
+          '/my-store': (_) => const MyStoreScreen(),
+          '/seller-orders': (_) => const SellerOrdersScreen(),
+          '/deliveries': (_) => const DeliveryScreen(),
+          '/support': (_) => const SupportScreen(),
           '/contact': (_) => const ContactScreen(),
           '/suppliers': (_) => const SuppliersScreen(),
           '/rfq': (_) => const RfqScreen(),

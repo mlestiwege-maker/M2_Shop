@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/product.dart';
+import '../models/store.dart';
 import '../providers/cart_provider.dart';
 import '../providers/shopping_behavior_provider.dart';
 import '../services/api_service.dart';
@@ -15,6 +16,7 @@ import '../widgets/responsive_grid.dart';
 import '../widgets/state_panels.dart';
 import 'daily_deals_screen.dart';
 import 'product_detail_screen.dart';
+import 'stores_screen.dart';
 import 'product_list_screen.dart';
 
 /// M2 home: Discover header, search, promo banner, category chips,
@@ -34,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Product> _deals = const [];
   List<Product> _newArrivals = const [];
   List<Product> _bestSellers = const [];
+  List<StoreProfile> _stores = const [];
   bool _isLoading = true;
   String? _error;
   String _selectedCategory = 'All';
@@ -64,6 +67,12 @@ class _HomeScreenState extends State<HomeScreen> {
       } catch (_) {
         deals = const [];
       }
+      List<StoreProfile> stores = const [];
+      try {
+        stores = await ApiService.instance.fetchStores();
+      } catch (_) {
+        stores = const [];
+      }
       List<Product> newArrivals = const [];
       List<Product> bestSellers = const [];
       try {
@@ -82,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _deals = deals;
         _newArrivals = newArrivals.take(8).toList();
         _bestSellers = bestSellers.take(8).toList();
+        _stores = stores;
         _isLoading = false;
       });
     } catch (e) {
@@ -421,6 +431,92 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                         ),
+                        if (_stores.isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          SectionHeader(
+                            title: 'Our Stores',
+                            onViewAll: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const StoresScreen()),
+                            ),
+                          ),
+                          SizedBox(
+                            height: 104,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              itemCount: _stores.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: 12),
+                              itemBuilder: (context, index) {
+                                final store = _stores[index];
+                                return Material(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(18),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ProductListScreen(
+                                          storeId: store.id,
+                                          title: store.name,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      width: 190,
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(color: AppColors.border),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 24,
+                                            backgroundColor: AppColors.primary.withValues(alpha: 0.25),
+                                            backgroundImage: store.logoUrl != null
+                                                ? NetworkImage(store.logoUrl!)
+                                                : null,
+                                            child: store.logoUrl == null
+                                                ? Text(
+                                                    store.name.isNotEmpty
+                                                        ? store.name[0].toUpperCase()
+                                                        : 'M',
+                                                    style: const TextStyle(
+                                                        color: AppColors.primaryLight,
+                                                        fontWeight: FontWeight.w800),
+                                                  )
+                                                : null,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Text(store.name,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                        fontWeight: FontWeight.w700)),
+                                                Text('${store.productCount} products',
+                                                    style: const TextStyle(
+                                                        color: AppColors.textSecondary,
+                                                        fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 26),
                         SectionHeader(
                           title: 'Featured Products',
