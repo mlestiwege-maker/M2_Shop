@@ -79,6 +79,20 @@ seed_if_empty() {
   fi
 }
 
+build_dashboard() {
+  if [ -f "$ROOT/web-dashboard/dist/index.html" ]; then
+    log "Web dashboard already built (web-dashboard/dist) — skipping build"
+    return
+  fi
+  log "Building web dashboard (seller/admin, served at /dashboard)"
+  if (cd "$ROOT/web-dashboard" && npm install --silent && npm run build >/dev/null 2>&1); then
+    log "Web dashboard built"
+  else
+    warn "Web dashboard build failed — backend still runs; dashboard at /dashboard will 404 until built manually:"
+    warn "  cd web-dashboard && npm install && npm run build"
+  fi
+}
+
 install_and_launch_app() {
   if ! command -v adb >/dev/null 2>&1; then
     warn "adb not found — skipping phone install. Backend is running; install the app manually."
@@ -147,6 +161,7 @@ case "${1:-}" in
     start_mongo
     start_backend
     seed_if_empty
+    build_dashboard
     if [ "${1:-}" != "--no-app" ]; then
       install_and_launch_app
     fi

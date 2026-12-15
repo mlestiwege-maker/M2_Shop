@@ -6,6 +6,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
+import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { connectDB, disconnectDB } from './config/database.js';
@@ -91,6 +93,15 @@ app.use('/api/stores', storeRoutes);
 app.use('/api/seller', sellerRoutes);
 app.use('/api/deliveries', deliveryRoutes);
 app.use('/api/support', supportRoutes);
+
+// Seller/Admin web dashboard (built by web-dashboard/, served at /dashboard)
+const dashboardDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web-dashboard', 'dist');
+const dashboardIndex = path.join(dashboardDist, 'index.html');
+app.use('/dashboard', express.static(dashboardDist));
+app.get('/dashboard/{*splat}', (_req, res) => {
+  if (fs.existsSync(dashboardIndex)) return res.sendFile(dashboardIndex);
+  return res.status(404).json({ error: 'Dashboard not built yet. Run: cd web-dashboard && npm install && npm run build' });
+});
 
 app.use((_req, res) => res.status(404).json({ error: 'Route not found' }));
 

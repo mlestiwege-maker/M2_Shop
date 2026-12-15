@@ -43,3 +43,20 @@ jobs:
       - name: Test (in-memory MongoDB)
         working-directory: backend
         run: npm test
+
+  web-dashboard:
+    name: Web dashboard build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-dashboard/package-lock.json
+      - name: Install dependencies
+        working-directory: web-dashboard
+        run: npm ci
+      - name: Build (type-check + vite)
+        working-directory: web-dashboard
+        run: npm run build
