@@ -1,5 +1,5 @@
 // backend/controllers/authController.js
-import User, { publicUser } from '../models/userModel.js';
+import User, { publicUser, generateReferralCode, LOYALTY_EARN_PER_DOLLAR } from '../models/userModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { signAuthToken, generateResetToken, hashToken } from '../utils/tokens.js';
 import { isValidEmail, normalizeEmail, validatePassword, cleanString } from '../utils/validate.js';
@@ -34,7 +34,38 @@ export const register = asyncHandler(async (req, res) => {
   const existing = await User.findOne({ email });
   if (existing) throw new HttpError(409, 'Email already registered');
 
-  const user = await User.create({ fullName: name, email, password, role });
+  // Referral: optional code from the signup form. Both sides earn a welcome
+  // bonus of 50 loyalty points when the code resolves to a real account.
+  const referralCodeInput = typeof req.body.referralCode === 'string'
+    ? req.body.referralCode.trim().toUpperCase()
+    : '';
+  const referrer = referralCodeInput
+    ? await User.findOne({ referralCode: referralCodeInput })
+    : null;
+  const REFERRAL_BONUS_POINTS = 50 * LOYALTY_EARN_PER_DOLLAR;
+
+  let ownReferralCode = generateReferralCode(name);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await User.exists({ referralCode: ownReferralCode }))) break;
+    ownReferralCode = generateReferralCode(name);
+  }
+
+  const user = await User.create({
+    fullName: name,
+    email,
+    password,
+    role,
+    referralCode: ownReferralCode,
+    referredBy: referrer?._id || null,
+    loyaltyPoints: referrer ? REFERRAL_BONUS_POINTS : 0,
+  });
+
+  if (referrer) {
+    referrer.loyaltyPoints = (referrer.loyaltyPoints || 0) + REFERRAL_BONUS_POINTS;
+    await referrer.save();
+  }
+
   authResponse(res, 201, user);
 });
 

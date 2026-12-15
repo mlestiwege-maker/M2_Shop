@@ -30,8 +30,28 @@ class CartProvider extends ChangeNotifier {
     return total;
   }
 
-  int quantityOf(String productId) =>
-      (_items[productId]?['quantity'] as int?) ?? 0;
+  /// Canonical cart-line key: product id + sorted variant selection.
+  static String lineKey(String productId, [Map<String, String> variant = const {}]) {
+    if (variant.isEmpty) return productId;
+    final entries = variant.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final signature = entries.map((e) => '${e.key}:${e.value}').join('|');
+    return '$productId#$signature';
+  }
+
+  static Map<String, String> _variantOf(Map<String, dynamic> item) {
+    final raw = item['variant'];
+    if (raw is Map) {
+      return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+    }
+    return const {};
+  }
+
+  /// Variant selection stored on a cart line ({} when none).
+  Map<String, String> variantOf(String key) => _variantOf(_items[key] ?? const {});
+
+  int quantityOf(String productId, {Map<String, String> variant = const {}}) =>
+      (_items[lineKey(productId, variant)]?['quantity'] as int?) ?? 0;
 
   Future<void> loadCart() async {
     try {
@@ -46,6 +66,10 @@ class CartProvider extends ChangeNotifier {
               'product': Product.fromJson(
                   Map<String, dynamic>.from(value['product'] as Map)),
               'quantity': (value['quantity'] as num?)?.toInt() ?? 1,
+              'variant': (value['variant'] is Map)
+                  ? Map<String, dynamic>.from(value['variant'] as Map)
+                      .map((k, v) => MapEntry(k, v.toString()))
+                  : <String, String>{},
             };
           }
         });
@@ -63,6 +87,7 @@ class CartProvider extends ChangeNotifier {
         (key, value) => MapEntry(key, {
           'product': (value['product'] as Product).toJson(),
           'quantity': value['quantity'],
+          'variant': value['variant'] ?? <String, String>{},
         }),
       );
       await prefs.setString(_storageKey, jsonEncode(serialized));
@@ -71,13 +96,18 @@ class CartProvider extends ChangeNotifier {
     }
   }
 
-  void addItem(Product product, {int quantity = 1}) {
+  void addItem(Product product,
+      {int quantity = 1, Map<String, String> variant = const {}}) {
     if (product.id.isEmpty) return;
-    if (_items.containsKey(product.id)) {
-      _items[product.id]!['quantity'] =
-          ((_items[product.id]!['quantity'] as int?) ?? 1) + quantity;
+    final key = lineKey(product.id, variant);
+    if (_items.containsKey(key)) {
+      _items[key]!['quantity'] = ((_items[key]!['quantity'] as int?) ?? 1) + quantity;
     } else {
-      _items[product.id] = {'product': product, 'quantity': quantity};
+      _items[key] = {
+        'product': product,
+        'quantity': quantity,
+        'variant': variant,
+      };
     }
     notifyListeners();
     _persist();

@@ -36,6 +36,25 @@ void main() {
     expect(cart.totalPrice, 0);
   });
 
+  test('variant selections are distinct cart lines', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cart = CartProvider();
+    cart.addItem(_book, variant: const {'Size': '41'});
+    cart.addItem(_book, variant: const {'Size': '42'});
+    cart.addItem(_book, variant: const {'Size': '41'});
+
+    expect(cart.lineCount, 2);
+    expect(cart.quantityOf('p1', variant: const {'Size': '41'}), 2);
+    expect(cart.quantityOf('p1', variant: const {'Size': '42'}), 1);
+    expect(cart.quantityOf('p1'), 0);
+
+    await Future<void>.delayed(Duration.zero);
+    final restored = CartProvider();
+    await restored.loadCart();
+    expect(restored.lineCount, 2);
+    expect(restored.quantityOf('p1', variant: const {'Size': '41'}), 2);
+  });
+
   test('cart persists across provider instances', () async {
     final cart = CartProvider();
     cart.addItem(_book, quantity: 2);

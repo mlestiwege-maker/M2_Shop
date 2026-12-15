@@ -20,6 +20,15 @@ class OrderSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCod = order.paymentMethod == 'cod';
+    final isBank = order.paymentMethod == 'bank_transfer';
+    final methodLabel = switch (order.paymentMethod) {
+      'card' => paid ? 'Card · Paid' : 'Card · Pending',
+      'ecocash' => paid ? 'EcoCash · Paid' : 'EcoCash · Pending',
+      'onemoney' => paid ? 'OneMoney · Paid' : 'OneMoney · Pending',
+      'innbucks' => paid ? 'InnBucks · Paid' : 'InnBucks · Pending',
+      'bank_transfer' => 'Bank Transfer · Instructions sent',
+      _ => 'Cash on Delivery',
+    };
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -59,7 +68,9 @@ class OrderSuccessScreen extends StatelessWidget {
                     ? 'Payment confirmed. We are preparing your order.'
                     : isCod
                         ? 'Pay ${order.total.money} in cash when your order arrives.'
-                        : 'Your order is saved. Complete card payment to confirm it.',
+                        : isBank
+                            ? 'Please complete your bank transfer using the details from our support team. Your order ships once payment is confirmed.'
+                            : 'Your order is saved. Complete the payment to confirm it — you can check its status any time in My Orders.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                     color: AppColors.textSecondary, height: 1.5),
@@ -79,8 +90,7 @@ class OrderSuccessScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     _row('Items', '${order.itemCount}'),
                     const SizedBox(height: 8),
-                    _row('Payment',
-                        isCod ? 'Cash on Delivery' : (paid ? 'Card · Paid' : 'Card · Pending')),
+                    _row('Payment', methodLabel),
                     const SizedBox(height: 8),
                     _row('Total', order.total.money, bold: true),
                   ],

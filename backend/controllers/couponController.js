@@ -1,5 +1,6 @@
 // backend/controllers/couponController.js
 import Coupon, { evaluateCoupon } from '../models/couponModel.js';
+import { logAudit } from '../models/auditLogModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { cleanString, cleanPrice } from '../utils/validate.js';
 
@@ -61,5 +62,6 @@ export const createCoupon = asyncHandler(async (req, res) => {
     isActive: req.body?.isActive !== false,
     maxRedemptions: req.body?.maxRedemptions ? Number(req.body.maxRedemptions) : null,
   });
+  await logAudit(req, 'coupon.create', 'coupon', coupon._id, { code: coupon.code, discountPercent: coupon.discountPercent });
   res.status(201).json(coupon);
 });

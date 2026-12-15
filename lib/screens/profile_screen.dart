@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
@@ -9,8 +10,10 @@ import 'addresses_screen.dart';
 import 'contact_screen.dart';
 import 'edit_profile_screen.dart';
 import 'login_screen.dart';
+import 'admin_dashboard_screen.dart';
 import 'messages_screen.dart';
 import 'notifications_screen.dart';
+import 'payment_history_screen.dart';
 import 'orders_screen.dart';
 import 'supplier_dashboard_screen.dart';
 
@@ -135,6 +138,48 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: AppColors.gradientPromo,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.stars_rounded, color: Colors.white, size: 30),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${auth.loyaltyPoints} loyalty points',
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        auth.referralCode != null
+                            ? 'Referral code: ${auth.referralCode} — friends earn 50 pts with it'
+                            : 'Earn 1 point per dollar when orders are delivered',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+                if (auth.referralCode != null)
+                  IconButton(
+                    tooltip: 'Share referral code',
+                    icon: const Icon(Icons.share_outlined, color: Colors.white),
+                    onPressed: () => SharePlus.instance.share(ShareParams(
+                      text:
+                          'Join M2 Shop with my referral code ${auth.referralCode} and earn 50 loyalty points!',
+                      subject: 'M2 Shop referral',
+                    )),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           Row(
             children: [
@@ -205,6 +250,15 @@ class ProfileScreen extends StatelessWidget {
           ),
           _settingsTile(
             context,
+            icon: Icons.payments_outlined,
+            title: 'Payment History',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
+            ),
+          ),
+          _settingsTile(
+            context,
             icon: Icons.notifications_none_rounded,
             title: 'Notifications',
             onTap: () => Navigator.push(context,
@@ -226,7 +280,18 @@ class ProfileScreen extends StatelessWidget {
             onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const ContactScreen())),
           ),
-          if (auth.isSupplier)
+          if (auth.isAdmin)
+            _settingsTile(
+              context,
+              icon: Icons.admin_panel_settings_outlined,
+              title: 'Admin Dashboard',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const AdminDashboardScreen()),
+              ),
+            ),
+          if (auth.isSupplier && !auth.isAdmin)
             _settingsTile(
               context,
               icon: Icons.storefront_outlined,

@@ -1,5 +1,22 @@
 import '../utils/category_image_resolver.dart';
 
+/// A purchasable option group, e.g. Size → [40, 41, 42].
+class ProductVariant {
+  final String name;
+  final List<String> options;
+
+  const ProductVariant({required this.name, required this.options});
+
+  factory ProductVariant.fromJson(Map<String, dynamic> json) => ProductVariant(
+        name: json['name']?.toString() ?? '',
+        options: (json['options'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {'name': name, 'options': options};
+}
+
 class Product {
   final String id;
   final String name;
@@ -10,6 +27,9 @@ class Product {
   final bool isDeal;
   final String? dealEndsAt;
   final String imageUrl;
+  final List<String> images;
+  final Map<String, String> specifications;
+  final List<ProductVariant> variants;
   final String category;
   final int stock;
   final double ratingAverage;
@@ -28,6 +48,9 @@ class Product {
     this.isDeal = false,
     this.dealEndsAt,
     this.imageUrl = '',
+    this.images = const [],
+    this.specifications = const {},
+    this.variants = const [],
     this.category = 'General',
     this.stock = 0,
     this.ratingAverage = 0,
@@ -38,6 +61,13 @@ class Product {
   });
 
   bool get inStock => stock > 0;
+
+  /// Full gallery: explicit images, falling back to the cover image.
+  List<String> get galleryImages {
+    final resolved = images.where((i) => i.isNotEmpty).toList();
+    if (resolved.isNotEmpty) return resolved;
+    return imageUrl.isNotEmpty ? [imageUrl] : const [];
+  }
   bool get hasDiscount =>
       originalPrice != null && originalPrice! > price && originalPrice! > 0;
   int get effectiveDiscountPercent {
@@ -59,6 +89,16 @@ class Product {
     );
     final id = json['_id'] ?? json['id'];
     final seller = json['seller'];
+    final rawImages = (json['images'] as List<dynamic>? ?? const [])
+        .map((e) => CategoryImageResolver.resolveProductImage(
+            rawImageUrl: e?.toString(), category: category))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final specs = <String, String>{};
+    final rawSpecs = json['specifications'];
+    if (rawSpecs is Map) {
+      rawSpecs.forEach((k, v) => specs[k.toString()] = v?.toString() ?? '');
+    }
 
     return Product(
       id: id?.toString() ?? '',
@@ -73,6 +113,13 @@ class Product {
       isDeal: json['isDeal'] == true,
       dealEndsAt: json['dealEndsAt']?.toString(),
       imageUrl: imageUrl,
+      images: rawImages,
+      specifications: specs,
+      variants: (json['variants'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ProductVariant.fromJson)
+          .where((v) => v.name.isNotEmpty && v.options.isNotEmpty)
+          .toList(),
       category: category,
       stock: _num(json['stock']).toInt(),
       ratingAverage: _num(json['ratingAverage']),
@@ -90,6 +137,9 @@ class Product {
         'price': price,
         if (originalPrice != null) 'originalPrice': originalPrice,
         'imageUrl': imageUrl,
+        'images': images,
+        'specifications': specifications,
+        'variants': variants.map((v) => v.toJson()).toList(),
         'category': category,
         'stock': stock,
         'isFeatured': isFeatured,
@@ -105,6 +155,9 @@ class Product {
     bool? isDeal,
     String? dealEndsAt,
     String? imageUrl,
+    List<String>? images,
+    Map<String, String>? specifications,
+    List<ProductVariant>? variants,
     String? category,
     int? stock,
     double? ratingAverage,
@@ -123,6 +176,9 @@ class Product {
       isDeal: isDeal ?? this.isDeal,
       dealEndsAt: dealEndsAt ?? this.dealEndsAt,
       imageUrl: imageUrl ?? this.imageUrl,
+      images: images ?? this.images,
+      specifications: specifications ?? this.specifications,
+      variants: variants ?? this.variants,
       category: category ?? this.category,
       stock: stock ?? this.stock,
       ratingAverage: ratingAverage ?? this.ratingAverage,

@@ -32,6 +32,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<Product> _products = const [];
   List<Product> _deals = const [];
+  List<Product> _newArrivals = const [];
+  List<Product> _bestSellers = const [];
   bool _isLoading = true;
   String? _error;
   String _selectedCategory = 'All';
@@ -62,10 +64,24 @@ class _HomeScreenState extends State<HomeScreen> {
       } catch (_) {
         deals = const [];
       }
+      List<Product> newArrivals = const [];
+      List<Product> bestSellers = const [];
+      try {
+        newArrivals = await ApiService.instance.fetchProducts(sort: 'newest');
+      } catch (_) {
+        newArrivals = products;
+      }
+      try {
+        bestSellers = await ApiService.instance.fetchProducts(sort: 'popular');
+      } catch (_) {
+        bestSellers = products;
+      }
       if (!mounted) return;
       setState(() {
         _products = products;
         _deals = deals;
+        _newArrivals = newArrivals.take(8).toList();
+        _bestSellers = bestSellers.take(8).toList();
         _isLoading = false;
       });
     } catch (e) {
@@ -103,6 +119,24 @@ class _HomeScreenState extends State<HomeScreen> {
         return b.soldCount.compareTo(a.soldCount);
       });
     return list;
+  }
+
+  /// Personalised picks: products in the categories of recently viewed
+  /// items, best sellers first. Empty until the shopper has browsed.
+  List<Product> _recommendedFor(ShoppingBehaviorProvider behavior) {
+    if (behavior.recentlyViewedIds.isEmpty || _products.isEmpty) return const [];
+    final byId = {for (final p in _products) p.id: p};
+    final likedCategories = <String>{
+      for (final id in behavior.recentlyViewedIds)
+        if (byId[id] != null) byId[id]!.category,
+    };
+    if (likedCategories.isEmpty) return const [];
+    final picks = _products
+        .where((p) => likedCategories.contains(p.category) &&
+            !behavior.recentlyViewedIds.contains(p.id))
+        .toList()
+      ..sort((a, b) => b.soldCount.compareTo(a.soldCount));
+    return picks.take(8).toList();
   }
 
   void _openProduct(Product product) {
@@ -416,6 +450,16 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           _horizontalRail(_deals),
                         ],
+                        if (_newArrivals.isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          const SectionHeader(title: 'New Arrivals'),
+                          _horizontalRail(_newArrivals),
+                        ],
+                        if (_bestSellers.isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          const SectionHeader(title: 'Best Sellers'),
+                          _horizontalRail(_bestSellers),
+                        ],
                         const SizedBox(height: 26),
                         const SectionHeader(title: 'Popular Products'),
                         if (_popular.isEmpty)
@@ -448,6 +492,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             products: _products,
                             onTap: _openProduct,
                           ),
+                        ],
+                        if (_recommendedFor(behavior).isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          const SectionHeader(title: 'Recommended For You'),
+                          _horizontalRail(_recommendedFor(behavior)),
                         ],
                       ],
                     ),

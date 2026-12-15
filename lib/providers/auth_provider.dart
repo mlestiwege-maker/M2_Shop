@@ -28,6 +28,8 @@ class AuthProvider with ChangeNotifier {
   static const _emailKey = 'user_email';
   static const _profilePicKey = 'user_profile_pic';
   static const _roleKey = 'user_role';
+  static const _loyaltyKey = 'user_loyalty_points';
+  static const _referralKey = 'user_referral_code';
 
   String? _token;
   String? _userId;
@@ -35,6 +37,8 @@ class AuthProvider with ChangeNotifier {
   String? _email;
   String? _profilePicUrl;
   String? _role;
+  int _loyaltyPoints = 0;
+  String? _referralCode;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -44,6 +48,8 @@ class AuthProvider with ChangeNotifier {
   String? get email => _email;
   String? get profilePicUrl => _profilePicUrl;
   String? get role => _role;
+  int get loyaltyPoints => _loyaltyPoints;
+  String? get referralCode => _referralCode;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _token != null && _token!.isNotEmpty;
@@ -75,6 +81,8 @@ class AuthProvider with ChangeNotifier {
       _email = user['email']?.toString();
       _profilePicUrl = user['profilePicUrl']?.toString();
       _role = user['role']?.toString() ?? 'buyer';
+      _loyaltyPoints = (user['loyaltyPoints'] as num?)?.toInt() ?? _loyaltyPoints;
+      _referralCode = user['referralCode']?.toString() ?? _referralCode;
     }
   }
 
@@ -90,12 +98,14 @@ class AuthProvider with ChangeNotifier {
       await prefs.setString(_profilePicKey, _profilePicUrl!);
     }
     if (_role != null) await prefs.setString(_roleKey, _role!);
+    await prefs.setInt(_loyaltyKey, _loyaltyPoints);
+    if (_referralCode != null) await prefs.setString(_referralKey, _referralCode!);
   }
 
   Future<void> _clearSession() async {
     await _storage.delete(key: _tokenKey);
     final prefs = await SharedPreferences.getInstance();
-    for (final key in [_userIdKey, _fullNameKey, _emailKey, _profilePicKey, _roleKey]) {
+    for (final key in [_userIdKey, _fullNameKey, _emailKey, _profilePicKey, _roleKey, _loyaltyKey, _referralKey]) {
       await prefs.remove(key);
     }
   }
@@ -111,6 +121,8 @@ class AuthProvider with ChangeNotifier {
       _email = prefs.getString(_emailKey);
       _profilePicUrl = prefs.getString(_profilePicKey);
       _role = prefs.getString(_roleKey);
+      _loyaltyPoints = prefs.getInt(_loyaltyKey) ?? 0;
+      _referralCode = prefs.getString(_referralKey);
       if (_token != null && _isTokenExpired(_token!)) {
         await _clearSession();
         _token = null;
@@ -119,6 +131,8 @@ class AuthProvider with ChangeNotifier {
         _email = null;
         _profilePicUrl = null;
         _role = null;
+        _loyaltyPoints = 0;
+        _referralCode = null;
       }
     } catch (e) {
       debugPrint('Error loading session: $e');
@@ -157,9 +171,11 @@ class AuthProvider with ChangeNotifier {
     required String confirmPassword,
     required String fullName,
     String role = 'buyer',
+    String? referralCode,
   }) {
     return _run(
       () => _api.register(
+        referralCode: referralCode,
         fullName: fullName,
         email: email,
         password: password,
@@ -205,6 +221,8 @@ class AuthProvider with ChangeNotifier {
       _email = user.email;
       _profilePicUrl = user.profilePicUrl;
       _role = user.role;
+      _loyaltyPoints = user.loyaltyPoints;
+      _referralCode = user.referralCode;
       await _persistSession();
       notifyListeners();
       return user;
@@ -236,6 +254,8 @@ class AuthProvider with ChangeNotifier {
     _email = null;
     _profilePicUrl = null;
     _role = null;
+    _loyaltyPoints = 0;
+    _referralCode = null;
     _errorMessage = null;
     await _clearSession();
     notifyListeners();

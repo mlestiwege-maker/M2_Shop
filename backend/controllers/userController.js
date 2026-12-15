@@ -1,5 +1,10 @@
 // backend/controllers/userController.js — profile + saved addresses.
 import User, { publicUser } from '../models/userModel.js';
+import Review from '../models/reviewModel.js';
+import Order from '../models/orderModel.js';
+import ProductQuestion from '../models/productQuestionModel.js';
+import Notification from '../models/notificationModel.js';
+import PaymentTransaction from '../models/paymentTransactionModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { cleanString, validatePassword } from '../utils/validate.js';
 
@@ -8,6 +13,14 @@ async function loadUser(req) {
   if (!user) throw new HttpError(404, 'User not found');
   return user;
 }
+
+const expandAvatar = (req, user) => {
+  const data = publicUser(user);
+  if (data.profilePicUrl && !/^https?:\/\//.test(data.profilePicUrl)) {
+    data.profilePicUrl = `${req.protocol}://${req.get('host')}/uploads/${data.profilePicUrl}`;
+  }
+  return data;
+};
 
 function cleanAddress(body) {
   const street = cleanString(body?.street, { max: 200, required: true });
@@ -28,7 +41,7 @@ function cleanAddress(body) {
 // GET /api/user
 export const getProfile = asyncHandler(async (req, res) => {
   const user = await loadUser(req);
-  res.json(publicUser(user));
+  res.json(expandAvatar(req, user));
 });
 
 // PUT /api/user { fullName?, profilePicUrl? }
@@ -43,7 +56,36 @@ export const updateProfile = asyncHandler(async (req, res) => {
     user.profilePicUrl = req.body.profilePicUrl.slice(0, 500) || null;
   }
   await user.save();
-  res.json(publicUser(user));
+  res.json(expandAvatar(req, user));
+});
+
+// POST /api/user/avatar (multipart, field "image") — profile photo upload.
+export const setAvatarPhoto = asyncHandler(async (req, res) => {
+  if (!req.file?.filename) throw new HttpError(400, 'An image file is required');
+  const user = await loadUser(req);
+  user.profilePicUrl = req.file.filename;
+  await user.save();
+  res.json(expandAvatar(req, user));
+});
+
+// DELETE /api/user/account { password } — permanent, password-confirmed.
+// Removes the account and its reviews, questions, notifications and orders.
+export const deleteAccount = asyncHandler(async (req, res) => {
+  const { password } = req.body || {};
+  if (!password) throw new HttpError(400, 'Password confirmation is required');
+  const user = await loadUser(req);
+  if (!(await user.matchPassword(password))) {
+    throw new HttpError(401, 'Password is incorrect');
+  }
+  // Sequential deletes (standalone mongod has no multi-doc transactions;
+  // order matters little here as every step is an idempotent deleteMany).
+  await Review.deleteMany({ user: user._id });
+  await ProductQuestion.deleteMany({ user: user._id });
+  await Notification.deleteMany({ user: user._id });
+  await PaymentTransaction.deleteMany({ user: user._id });
+  await Order.deleteMany({ user: user._id });
+  await User.deleteOne({ _id: user._id });
+  res.json({ message: 'Account deleted' });
 });
 
 // PUT /api/user/password { currentPassword, newPassword, confirmPassword }

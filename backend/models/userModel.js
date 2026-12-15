@@ -45,6 +45,10 @@ const userSchema = new mongoose.Schema(
     },
     profilePicUrl: { type: String, default: null },
     addresses: { type: [addressSchema], default: [] },
+    // Loyalty: 1 point per $1 on delivered orders; 100 points = $1.00 off.
+    loyaltyPoints: { type: Number, default: 0, min: 0 },
+    referralCode: { type: String, unique: true, sparse: true, trim: true, uppercase: true },
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     // Password-reset (only the hash + expiry are stored)
     resetPasswordTokenHash: { type: String, select: false },
     resetPasswordExpiresAt: { type: Date, select: false },
@@ -69,7 +73,18 @@ export const publicUser = (user) => ({
   profilePicUrl: user.profilePicUrl || null,
   role: user.role,
   addresses: user.addresses || [],
+  loyaltyPoints: user.loyaltyPoints || 0,
+  referralCode: user.referralCode || null,
   createdAt: user.createdAt,
 });
+
+export const LOYALTY_POINT_VALUE = 0.01; // $0.01 per point (100 pts = $1)
+export const LOYALTY_EARN_PER_DOLLAR = 1;
+
+export function generateReferralCode(fullName = '') {
+  const base = fullName.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'M2';
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `${base}${suffix}`;
+}
 
 export default mongoose.models.User || mongoose.model('User', userSchema);

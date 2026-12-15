@@ -10,6 +10,18 @@ const productSchema = new mongoose.Schema(
     category: { type: String, required: true, trim: true, maxlength: 60, index: true },
     // Stored as a bare filename; routes build the full URL. Supports external URLs too.
     imageUrl: { type: String, default: null },
+    // Full gallery. Bare filenames are expanded to /uploads URLs on serialize.
+    images: { type: [String], default: [] },
+    // Free-form specification table shown on the product page.
+    specifications: { type: Map, of: String, default: {} },
+    // purchasable option groups, e.g. [{ name: 'Size', options: ['40','41'] }, { name: 'Colour', options: ['Black'] }]
+    variants: {
+      type: [{
+        name: { type: String, required: true, trim: true, maxlength: 40 },
+        options: { type: [String], default: [] },
+      }],
+      default: [],
+    },
     stock: { type: Number, min: 0, default: 0 },
     soldCount: { type: Number, min: 0, default: 0 },
     ratingAverage: { type: Number, min: 0, max: 5, default: 0 },
@@ -30,13 +42,19 @@ productSchema.virtual('discountPercent').get(function discountPercent() {
 productSchema.set('toJSON', { virtuals: true });
 productSchema.set('toObject', { virtuals: true });
 
-/** Serialize for the API, expanding a bare filename into a full /uploads URL. */
+const expandImage = (value, host) => {
+  if (!value) return null;
+  return /^https?:\/\//.test(value)
+    ? value
+    : `${host}/uploads/${value.replace(/^\/?uploads\//, '')}`;
+};
+
+/** Serialize for the API, expanding bare filenames into full /uploads URLs. */
 export function serializeProduct(product, host) {
   const doc = typeof product.toObject === 'function' ? product.toObject() : { ...product };
-  let imageUrl = doc.imageUrl || null;
-  if (imageUrl && !/^https?:\/\//.test(imageUrl)) {
-    imageUrl = `${host}/uploads/${imageUrl.replace(/^\/?uploads\//, '')}`;
-  }
+  const imageUrl = expandImage(doc.imageUrl, host);
+  const gallery = (doc.images || []).map((img) => expandImage(img, host)).filter(Boolean);
+  if (imageUrl && !gallery.includes(imageUrl)) gallery.unshift(imageUrl);
   const seller =
     doc.seller && typeof doc.seller === 'object' && doc.seller.fullName
       ? { id: String(doc.seller._id), name: doc.seller.fullName }
@@ -53,6 +71,13 @@ export function serializeProduct(product, host) {
     discountPercent: doc.discountPercent ?? 0,
     category: doc.category,
     imageUrl,
+    images: gallery,
+    // Mongoose Maps do not JSON-serialize — convert to a plain object.
+    specifications:
+      doc.specifications instanceof Map
+        ? Object.fromEntries(doc.specifications)
+        : doc.specifications || {},
+    variants: doc.variants || [],
     stock: doc.stock ?? 0,
     soldCount: doc.soldCount ?? 0,
     ratingAverage: doc.ratingAverage ?? 0,

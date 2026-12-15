@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/order.dart';
+import '../models/product.dart';
 import '../providers/auth_provider.dart';
+import '../providers/cart_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/category_product_image.dart';
+import '../utils/receipt_pdf.dart';
 import '../widgets/state_panels.dart';
 import 'login_screen.dart';
 
@@ -179,11 +182,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              '${item.name} × ${item.quantity}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item.name} × ${item.quantity}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                if (item.variantLabel.isNotEmpty)
+                                  Text(item.variantLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: AppColors.textSecondary, fontSize: 11.5)),
+                              ],
                             ),
                           ),
                           Text(item.lineTotal.money,
@@ -249,6 +263,90 @@ class _OrdersScreenState extends State<OrdersScreen> {
         order: order,
         canManage: canManage,
         statusColor: _statusColor(order.status),
+        onReceipt: () async {
+          try {
+            await shareReceiptPdf(order);
+          } catch (e) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not create receipt: $e')),
+            );
+          }
+        },
+        onReorder: () async {
+          final navigator = Navigator.of(sheetContext);
+          final cart = context.read<CartProvider>();
+          var added = 0;
+          for (final item in order.items) {
+            Product? fresh;
+            try {
+              fresh = await ApiService.instance.fetchProductById(item.productId);
+            } catch (_) {
+              fresh = null;
+            }
+            final product = fresh ??
+                Product(
+                  id: item.productId,
+                  name: item.name,
+                  price: item.priceAtPurchase,
+                  imageUrl: item.imageUrl ?? '',
+                  stock: 99,
+                );
+            if (product.stock <= 0 && fresh != null) continue;
+            cart.addItem(product, quantity: item.quantity);
+            added++;
+          }
+          navigator.pop();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(added > 0
+                  ? '$added item(s) added back to your cart.'
+                  : 'Those items are currently unavailable.'),
+              action: SnackBarAction(
+                label: 'View cart',
+                textColor: AppColors.primaryLight,
+                onPressed: () => Navigator.pushNamed(context, '/cart'),
+              ),
+            ),
+          );
+        },
+        onCancelOrder: (!canManage &&
+                (order.status == 'confirmed' || order.status == 'packed'))
+            ? () async {
+                final navigator = Navigator.of(sheetContext);
+                final messenger = ScaffoldMessenger.of(context);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('Cancel this order?'),
+                    content: const Text(
+                        'Items will return to stock and any loyalty points used will be refunded.'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        child: const Text('Keep order'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        child: const Text('Cancel order',
+                            style: TextStyle(color: AppColors.danger)),
+                      ),
+                    ],
+                  ),
+                );
+                if (!(confirm ?? false)) return;
+                try {
+                  await ApiService.instance.cancelOrder(order.id, auth.token!);
+                  navigator.pop();
+                  _load();
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Could not cancel order: $e')),
+                  );
+                }
+              }
+            : null,
         onAdvance: canManage
             ? (nextStatus) async {
                 final navigator = Navigator.of(sheetContext);
@@ -283,12 +381,23 @@ class _OrderDetailSheet extends StatelessWidget {
     required this.canManage,
     required this.statusColor,
     this.onAdvance,
+    this.onCancelOrder,
+    this.onReorder,
+    this.onReceipt,
   });
 
   final ShopOrder order;
   final bool canManage;
   final Color statusColor;
   final ValueChanged<String>? onAdvance;
+  final VoidCallback? onCancelOrder;
+  final VoidCallback? onReorder;
+  final VoidCallback? onReceipt;
+
+  String _formatDate(DateTime d) {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -375,6 +484,21 @@ class _OrderDetailSheet extends StatelessWidget {
             const SizedBox(height: 14),
             Text('Deliver to: ${order.shippingAddress.summary}',
                 style: const TextStyle(color: AppColors.textSecondary)),
+            if (order.estimatedDeliveryAt != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Estimated delivery: ${_formatDate(order.estimatedDeliveryAt!)}',
+                style: const TextStyle(
+                    color: AppColors.primaryLight, fontWeight: FontWeight.w600),
+              ),
+            ],
+            if (order.loyaltyDiscount > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Loyalty: -${order.loyaltyDiscount.money} (${order.loyaltyPointsRedeemed} pts)',
+                style: const TextStyle(color: AppColors.success),
+              ),
+            ],
             const SizedBox(height: 18),
             ...order.items.map(
               (item) => Padding(
@@ -382,8 +506,11 @@ class _OrderDetailSheet extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('${item.name} × ${item.quantity}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        '${item.name} × ${item.quantity}${item.variantLabel.isEmpty ? '' : ' (${item.variantLabel})'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     Text(item.lineTotal.money,
                         style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -402,6 +529,37 @@ class _OrderDetailSheet extends StatelessWidget {
                         fontSize: 17, fontWeight: FontWeight.w800)),
               ],
             ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                if (onReceipt != null)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onReceipt,
+                      icon: const Icon(Icons.receipt_long_outlined, size: 17),
+                      label: const Text('Receipt'),
+                    ),
+                  ),
+                if (onReceipt != null && onReorder != null)
+                  const SizedBox(width: 10),
+                if (onReorder != null)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onReorder,
+                      icon: const Icon(Icons.replay_rounded, size: 17),
+                      label: const Text('Reorder'),
+                    ),
+                  ),
+              ],
+            ),
+            if (onCancelOrder != null) ...[
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: onCancelOrder,
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                child: const Text('Cancel this order'),
+              ),
+            ],
             if (canManage && nextStatus != null) ...[
               const SizedBox(height: 18),
               FilledButton(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/shopping_behavior_provider.dart';
+import 'screens/admin_dashboard_screen.dart';
 import 'screens/addresses_screen.dart';
 import 'screens/buyer_dashboard_screen.dart';
 import 'screens/cart_screen.dart';
@@ -16,6 +17,7 @@ import 'screens/main_screen.dart';
 import 'screens/messages_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/orders_screen.dart';
+import 'screens/payment_history_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/recently_viewed_screen.dart';
 import 'screens/register_screen.dart';
@@ -68,6 +70,8 @@ class MyApp extends StatelessWidget {
           '/orders': (_) => const OrdersScreen(),
           '/addresses': (_) => const AddressesScreen(),
           '/notifications': (_) => const NotificationsScreen(),
+          '/transactions': (_) => const PaymentHistoryScreen(),
+          '/admin': (_) => const AdminDashboardScreen(),
           '/contact': (_) => const ContactScreen(),
           '/suppliers': (_) => const SuppliersScreen(),
           '/rfq': (_) => const RfqScreen(),

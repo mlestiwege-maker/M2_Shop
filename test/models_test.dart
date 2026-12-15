@@ -44,6 +44,26 @@ void main() {
       expect(product.inStock, isFalse);
     });
 
+    test('parses gallery, specifications and variants', () {
+      final product = Product.fromJson({
+        '_id': 'p9',
+        'name': 'Trail Shoes',
+        'price': 80,
+        'category': 'Fashion',
+        'imageUrl': 'http://localhost:5000/uploads/shoe.png',
+        'images': ['http://localhost:5000/uploads/shoe-front.png'],
+        'specifications': {'Material': 'Mesh', 'Weight': '280g'},
+        'variants': [
+          {'name': 'Size', 'options': ['40', '41']},
+          {'name': 'Colour', 'options': ['Black']},
+        ],
+      });
+      expect(product.galleryImages, hasLength(1));
+      expect(product.specifications['Material'], 'Mesh');
+      expect(product.variants, hasLength(2));
+      expect(product.variants.first.options, ['40', '41']);
+    });
+
     test('toJson round-trips through fromJson', () {
       const original = Product(
         id: 'p1',

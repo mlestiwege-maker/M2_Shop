@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import 'main_screen.dart';
 import '../widgets/gradient_button.dart';
 
 /// Edit profile name (saved via API) + change password (verified server-side).
@@ -22,6 +24,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _savingName = false;
   bool _savingPassword = false;
   bool _obscure = true;
+  bool _uploadingAvatar = false;
+  bool _deleting = false;
+  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -94,6 +99,93 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  Future<void> _pickAvatar() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated) return;
+    setState(() => _uploadingAvatar = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      await ApiService.instance.uploadAvatar(auth.token!, bytes, picked.name);
+      await auth.refreshProfile();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo updated.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update photo: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final auth = context.read<AuthProvider>();
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'This permanently deletes your account, orders and reviews. Enter your password to confirm.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                prefixIcon: Icon(Icons.lock_outline_rounded),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete account',
+                style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    final password = passwordController.text;
+    if (!(confirmed ?? false) || password.isEmpty || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await ApiService.instance.deleteAccount(auth.token!, password);
+      await auth.logout();
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainScreen()),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete account: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -102,6 +194,54 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
+          Center(
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 46,
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.25),
+                  backgroundImage: auth.profilePicUrl != null
+                      ? NetworkImage(auth.profilePicUrl!)
+                      : null,
+                  child: auth.profilePicUrl == null
+                      ? const Icon(Icons.person_rounded,
+                          size: 40, color: AppColors.primaryLight)
+                      : null,
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Material(
+                    color: AppColors.primary,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _uploadingAvatar ? null : _pickAvatar,
+                      child: const SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: Icon(Icons.camera_alt_rounded,
+                            size: 15, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_uploadingAvatar)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.4, color: AppColors.primaryLight),
+                ),
+              ),
+            ),
+          const SizedBox(height: 20),
           const Text('Full name',
               style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
           const SizedBox(height: 8),
@@ -170,6 +310,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     child: CircularProgressIndicator(
                         strokeWidth: 2.4, color: AppColors.primaryLight))
                 : const Text('Change password',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 36),
+          const Divider(color: AppColors.border),
+          const SizedBox(height: 16),
+          const Text('Danger zone',
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.danger)),
+          const SizedBox(height: 8),
+          const Text(
+            'Deleting your account permanently removes your profile, orders, reviews and loyalty points.',
+            style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton(
+            onPressed: _deleting ? null : _deleteAccount,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              foregroundColor: AppColors.danger,
+              side: const BorderSide(color: AppColors.danger),
+            ),
+            child: _deleting
+                ? const SizedBox(
+                    width: 20, height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.4, color: AppColors.danger))
+                : const Text('Delete my account',
                     style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],

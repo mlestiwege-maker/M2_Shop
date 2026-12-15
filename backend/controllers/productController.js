@@ -13,6 +13,52 @@ function assertCanManage(req, product) {
   }
 }
 
+/** Accept either a parsed JSON value or a JSON string (multipart forms). */
+function parseJsonField(value) {
+  if (value == null || value === '') return undefined;
+  if (typeof value === 'string') {
+    try { return JSON.parse(value); } catch { return undefined; }
+  }
+  return value;
+}
+
+function readGalleryFields(body, out) {
+  const images = parseJsonField(body.images);
+  if (Array.isArray(images)) {
+    out.images = images
+      .filter((v) => typeof v === 'string' && v.trim())
+      .map((v) => v.trim().slice(0, 500))
+      .slice(0, 10);
+  } else if (typeof body.images === 'string' && body.images.trim()) {
+    out.images = body.images.split(',').map((v) => v.trim()).filter(Boolean).slice(0, 10);
+  }
+
+  const specs = parseJsonField(body.specifications);
+  if (specs && typeof specs === 'object' && !Array.isArray(specs)) {
+    const cleaned = {};
+    for (const [k, v] of Object.entries(specs).slice(0, 30)) {
+      if (typeof k === 'string' && k.trim() && v != null) {
+        cleaned[k.trim().slice(0, 60)] = String(v).slice(0, 300);
+      }
+    }
+    out.specifications = cleaned;
+  }
+
+  const variants = parseJsonField(body.variants);
+  if (Array.isArray(variants)) {
+    const cleaned = [];
+    for (const group of variants.slice(0, 5)) {
+      const name = cleanString(group?.name, { max: 40 });
+      const options = Array.isArray(group?.options)
+        ? group.options.filter((o) => typeof o === 'string' && o.trim()).map((o) => o.trim().slice(0, 60)).slice(0, 20)
+        : [];
+      if (name && options.length) cleaned.push({ name, options });
+    }
+    out.variants = cleaned;
+  }
+  return out;
+}
+
 function readProductFields(body, { partial = false } = {}) {
   const out = {};
   if (!partial || body.name !== undefined) {
@@ -33,6 +79,7 @@ function readProductFields(body, { partial = false } = {}) {
     if (!partial && !out.category) throw new HttpError(400, 'Category is required');
   }
   if (body.description !== undefined) out.description = cleanString(body.description, { max: 5000 });
+  readGalleryFields(body, out);
   if (body.stock !== undefined) {
     out.stock = cleanQuantity(body.stock, { min: 0, max: 1000000 });
     if (out.stock == null) throw new HttpError(400, 'Stock must be a whole number >= 0');
@@ -98,11 +145,16 @@ export const getProduct = asyncHandler(async (req, res) => {
 // POST /api/products (supplier/admin) — JSON or multipart with optional image.
 export const createProduct = asyncHandler(async (req, res) => {
   const fields = readProductFields(req.body || {});
+  const uploaded = req.file?.filename || null;
+  const gallery = [...(fields.images || [])];
+  // The uploaded file becomes the cover image and leads the gallery.
+  if (uploaded && !gallery.includes(uploaded)) gallery.unshift(uploaded);
   const product = await Product.create({
     ...fields,
+    images: gallery,
     stock: fields.stock ?? 0,
     seller: req.user.id,
-    imageUrl: req.file?.filename || cleanString(req.body?.imageUrl, { max: 500 }) || null,
+    imageUrl: uploaded || gallery[0] || cleanString(req.body?.imageUrl, { max: 500 }) || null,
   });
   res.status(201).json(serializeProduct(product, hostOf(req)));
 });
@@ -115,7 +167,12 @@ export const updateProduct = asyncHandler(async (req, res) => {
   assertCanManage(req, product);
 
   Object.assign(product, readProductFields(req.body || {}, { partial: true }));
-  if (req.file?.filename) product.imageUrl = req.file.filename;
+  if (req.file?.filename) {
+    product.imageUrl = req.file.filename;
+    const gallery = [...(product.images || [])];
+    if (!gallery.includes(req.file.filename)) gallery.unshift(req.file.filename);
+    product.images = gallery;
+  }
   await product.save();
   res.json(serializeProduct(product, hostOf(req)));
 });
