@@ -108,6 +108,14 @@ describe('products, orders, reviews, coupons', () => {
     buyerToken = (await registerUser()).json.token;
     supplierToken = (await registerUser({ role: 'supplier' })).json.token;
     assert.ok(supplierToken);
+    // Marketplace rule: suppliers need an approved store before selling.
+    const storeRes = await req('POST', '/api/stores/mine', {
+      token: supplierToken,
+      body: { name: 'Test Supplier Store' },
+    });
+    assert.equal(storeRes.status, 201, JSON.stringify(storeRes.json));
+    const { default: Store } = await import('../models/storeModel.js');
+    await Store.findByIdAndUpdate(storeRes.json.id, { status: 'approved' });
   });
 
   it('only suppliers/admins can create products', async () => {

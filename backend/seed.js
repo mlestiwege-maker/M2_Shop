@@ -11,6 +11,7 @@ import Product from './models/productModel.js';
 import Supplier from './models/supplierModel.js';
 import Coupon from './models/couponModel.js';
 import User from './models/userModel.js';
+import Store from './models/storeModel.js';
 
 const SEED_SUPPLIERS = [
   { name: 'Shenzhen Smart Devices Co.', country: 'China', category: 'Electronics', rating: 4.8, verified: true, minOrderQty: 200, yearsInBusiness: 9 },
@@ -37,20 +38,41 @@ async function seedAdmin() {
     return;
   }
   const effectivePassword = password || 'Admin12345!';
-  const existing = await User.findOne({ email });
-  if (!existing) {
-    await User.create({ fullName: 'M2 Admin', email, password: effectivePassword, role: 'admin' });
+  let user = await User.findOne({ email });
+  if (!user) {
+    user = await User.create({ fullName: 'M2 Admin', email, password: effectivePassword, role: 'admin' });
     console.log(`👤 Admin created: ${email}${password ? '' : ' (dev password "Admin12345!" — change it!)'}`);
-  } else if (existing.role !== 'admin') {
-    existing.role = 'admin';
-    await existing.save();
+  } else if (user.role !== 'admin') {
+    user.role = 'admin';
+    await user.save();
     console.log(`👤 ${email} promoted to admin`);
   }
+  return user;
+}
+
+async function seedOfficialStore(adminUser) {
+  if (!adminUser) return null;
+  const store = await Store.findOneAndUpdate(
+    { owner: adminUser._id },
+    {
+      owner: adminUser._id,
+      name: 'M2 Official Store',
+      slug: 'm2-official-store',
+      description: 'The official M2 marketplace store.',
+      status: 'approved',
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  console.log('✅ Official store: M2 Official Store');
+  return store;
 }
 
 async function main() {
   assertRequiredEnv();
   await connectDB();
+
+  const adminUser = await seedAdmin();
+  const officialStore = await seedOfficialStore(adminUser);
 
   for (const c of DEFAULT_CATEGORIES) {
     await Category.findOneAndUpdate({ name: c.name }, c, { upsert: true, setDefaultsOnInsert: true });
@@ -63,12 +85,16 @@ async function main() {
   console.log(`✅ Suppliers: ${SEED_SUPPLIERS.length}`);
 
   for (const p of SEED_PRODUCTS) {
+    const withStore = {
+      ...p,
+      ...(officialStore ? { store: officialStore._id, seller: adminUser._id } : {}),
+    };
     const existing = await Product.findOne({ name: p.name });
     if (existing) {
-      Object.assign(existing, p);
+      Object.assign(existing, withStore);
       await existing.save();
     } else {
-      await Product.create(p);
+      await Product.create(withStore);
     }
   }
   console.log(`✅ Products: ${SEED_PRODUCTS.length}`);
@@ -80,7 +106,6 @@ async function main() {
   );
   console.log('✅ Coupon: WELCOME10 (10% off)');
 
-  await seedAdmin();
   await disconnectDB();
   console.log('🌱 Seed complete');
 }

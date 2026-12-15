@@ -28,6 +28,7 @@ const productSchema = new mongoose.Schema(
     ratingCount: { type: Number, min: 0, default: 0 },
     isFeatured: { type: Boolean, default: false, index: true },
     seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null, index: true },
   },
   { timestamps: true },
 );
@@ -61,6 +62,17 @@ export function serializeProduct(product, host) {
       : doc.seller
         ? { id: String(doc.seller), name: null }
         : null;
+  const store =
+    doc.store && typeof doc.store === 'object' && doc.store.name
+      ? {
+          id: String(doc.store._id),
+          name: doc.store.name,
+          slug: doc.store.slug,
+          logoUrl: doc.store.logoUrl ? expandImage(doc.store.logoUrl, host) : null,
+        }
+      : doc.store
+        ? { id: String(doc.store), name: null, slug: null, logoUrl: null }
+        : null;
   return {
     id: String(doc._id),
     _id: String(doc._id),
@@ -85,6 +97,7 @@ export function serializeProduct(product, host) {
     isFeatured: Boolean(doc.isFeatured),
     inStock: (doc.stock ?? 0) > 0,
     seller,
+    store,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

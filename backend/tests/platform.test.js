@@ -77,6 +77,14 @@ describe('platform features', () => {
   before(async () => {
     buyer = await register({ fullName: 'Platform Buyer' });
     supplier = await register({ fullName: 'Platform Seller', role: 'supplier' });
+    // Marketplace rule: suppliers need an approved store before selling.
+    const pStore = await req('POST', '/api/stores/mine', {
+      token: supplier.token,
+      body: { name: 'Platform Seller Store' },
+    });
+    assert.equal(pStore.status, 201, JSON.stringify(pStore.json));
+    const { default: Store } = await import('../models/storeModel.js');
+    await Store.findByIdAndUpdate(pStore.json.id, { status: 'approved' });
     const adminUser = await register({ fullName: 'Platform Admin' });
     const { default: User } = await import('../models/userModel.js');
     await User.findByIdAndUpdate(adminUser.user.id, { role: 'admin' });

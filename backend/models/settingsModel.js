@@ -12,6 +12,10 @@ const settingsSchema = new mongoose.Schema(
     deliveryFee: { type: Number, min: 0, default: DELIVERY_FEE },
     freeDeliveryThreshold: { type: Number, min: 0, default: FREE_DELIVERY_THRESHOLD },
     bankTransferInstructions: { type: String, trim: true, maxlength: 1000, default: '' },
+    // Marketplace commission charged per seller order (percent).
+    commissionPercent: { type: Number, min: 0, max: 90, default: 5 },
+    // Days earnings stay pending after delivery before becoming payable (0 = immediate).
+    payoutHoldDays: { type: Number, min: 0, max: 90, default: 0 },
   },
   { timestamps: true },
 );
@@ -34,6 +38,8 @@ export function serializeSettings(s) {
     deliveryFee: doc.deliveryFee,
     freeDeliveryThreshold: doc.freeDeliveryThreshold,
     bankTransferInstructions: doc.bankTransferInstructions || '',
+    commissionPercent: doc.commissionPercent ?? 5,
+    payoutHoldDays: doc.payoutHoldDays ?? 0,
     updatedAt: doc.updatedAt,
   };
 }

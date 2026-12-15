@@ -40,6 +40,17 @@ export const updateSettings = asyncHandler(async (req, res) => {
     settings.freeDeliveryThreshold = v;
   }
 
+  if (body.commissionPercent !== undefined) {
+    const v = Number(body.commissionPercent);
+    if (!Number.isFinite(v) || v < 0 || v > 90) throw new HttpError(400, 'Commission must be between 0 and 90 (%)');
+    settings.commissionPercent = v;
+  }
+  if (body.payoutHoldDays !== undefined) {
+    const v = Number.parseInt(body.payoutHoldDays, 10);
+    if (!Number.isInteger(v) || v < 0 || v > 90) throw new HttpError(400, 'Payout hold days must be a whole number 0–90');
+    settings.payoutHoldDays = v;
+  }
+
   await settings.save();
   await logAudit(req, 'settings.update', 'settings', settings._id, {
     deliveryFee: settings.deliveryFee,

@@ -66,15 +66,25 @@ export const getStats = asyncHandler(async (_req, res) => {
     bestSellers: bestSellers.map((p) => ({ id: String(p._id), name: p.name, soldCount: p.soldCount, price: p.price })),
     last7Days: daily.map((d) => ({ date: d._id, revenue: round2(d.revenue), orders: d.orders })),
     recentOrders: recentOrders.map(serializeOrder),
+    commissionTotal: round2((await CommissionRecord.aggregate([
+      { $match: { status: { $ne: 'refunded' } } },
+      { $group: { _id: null, total: { $sum: '$commissionAmount' } } },
+    ]))[0]?.total || 0),
+    pendingStores: await Store.countDocuments({ status: 'pending' }),
+    pendingPayouts: await Payout.countDocuments({ status: 'requested' }),
   });
 });
 
 // GET /api/admin/users?page=&limit= (admin)
 export const listUsers = asyncHandler(async (req, res) => {
   const { page, limit, skip } = parsePagination(req);
+  const filter = {};
+  if (['buyer', 'supplier', 'admin', 'delivery'].includes(req.query.role)) {
+    filter.role = req.query.role;
+  }
   const [users, total] = await Promise.all([
-    User.find().sort({ createdAt: -1 }).skip(skip).limit(limit),
-    User.countDocuments(),
+    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    User.countDocuments(filter),
   ]);
   res.json({
     users: users.map(publicUser),
@@ -158,4 +168,140 @@ export const listAuditLog = asyncHandler(async (_req, res) => {
       createdAt: e.createdAt,
     })),
   );
+});
+
+// --- Marketplace administration -------------------------------------------
+
+import Store, { serializeStore } from '../models/storeModel.js';
+import { CommissionRecord, Payout, serializePayout, getWallet } from '../models/marketplaceLedgerModels.js';
+import { notifyUser } from '../models/notificationModel.js';
+
+
+// GET /api/admin/stores?status= (admin)
+export const listStoresAdmin = asyncHandler(async (req, res) => {
+  const filter = {};
+  if (['pending', 'approved', 'suspended'].includes(req.query.status)) {
+    filter.status = req.query.status;
+  }
+  const stores = await Store.find(filter)
+    .populate('owner', 'fullName email')
+    .sort({ createdAt: -1 })
+    .limit(200);
+  res.json(stores.map((s) => serializeStore(s, `${req.protocol}://${req.get('host')}`)));
+});
+
+// PATCH /api/admin/stores/:id { status, commissionRate? } (admin)
+export const setStoreStatus = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Store not found');
+  const store = await Store.findById(req.params.id);
+  if (!store) throw new HttpError(404, 'Store not found');
+  const { status } = req.body || {};
+  if (status !== undefined && !['pending', 'approved', 'suspended'].includes(status)) {
+    throw new HttpError(400, 'status must be pending, approved or suspended');
+  }
+  if (req.body?.commissionRate !== undefined) {
+    const rate = Number(req.body.commissionRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 90) {
+      throw new HttpError(400, 'commissionRate must be between 0 and 90');
+    }
+    store.commissionRate = rate;
+  }
+  const previous = store.status;
+  if (status) store.status = status;
+  await store.save();
+  await logAudit(req, 'store.status_change', 'store', store._id, {
+    from: previous,
+    to: store.status,
+    commissionRate: store.commissionRate,
+  });
+  if (status && status !== previous) {
+    await notifyUser(
+      store.owner,
+      'system',
+      status === 'approved' ? 'Your store is approved' : `Store ${status}`,
+      status === 'approved'
+        ? `${store.name} is live — you can now add products and start selling.`
+        : `${store.name} was ${status} by marketplace administration.`,
+      '/seller',
+    );
+  }
+  res.json(serializeStore(store, `${req.protocol}://${req.get('host')}`));
+});
+
+// GET /api/admin/commissions (admin) — marketplace ledger
+export const listCommissions = asyncHandler(async (_req, res) => {
+  const records = await CommissionRecord.find()
+    .populate('seller', 'fullName email')
+    .populate('store', 'name')
+    .sort({ createdAt: -1 })
+    .limit(200);
+  res.json(records.map((r) => {
+    const doc = r.toObject();
+    return {
+      id: String(doc._id),
+      sellerOrder: String(doc.sellerOrder),
+      storeName: doc.store?.name || null,
+      sellerName: doc.seller?.fullName || null,
+      sellerEmail: doc.seller?.email || null,
+      gross: doc.gross,
+      commissionRate: doc.commissionRate,
+      commissionAmount: doc.commissionAmount,
+      sellerEarnings: doc.sellerEarnings,
+      status: doc.status,
+      createdAt: doc.createdAt,
+    };
+  }));
+});
+
+// GET /api/admin/payouts?status= (admin)
+export const listPayoutsAdmin = asyncHandler(async (req, res) => {
+  const filter = {};
+  if (['requested', 'approved', 'paid', 'rejected'].includes(req.query.status)) {
+    filter.status = req.query.status;
+  }
+  const payouts = await Payout.find(filter)
+    .populate('seller', 'fullName email')
+    .sort({ createdAt: -1 })
+    .limit(200);
+  res.json(payouts.map(serializePayout));
+});
+
+// PATCH /api/admin/payouts/:id { status: paid|rejected|approved } (admin)
+export const processPayout = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Payout not found');
+  const payout = await Payout.findById(req.params.id);
+  if (!payout) throw new HttpError(404, 'Payout not found');
+  const next = req.body?.status;
+  if (!['paid', 'rejected', 'approved'].includes(next)) {
+    throw new HttpError(400, 'status must be paid, rejected or approved');
+  }
+  if (payout.status === 'paid' || payout.status === 'rejected') {
+    throw new HttpError(400, `This payout is already ${payout.status}`);
+  }
+
+  const wallet = await getWallet(payout.seller);
+  if (next === 'paid') {
+    // Funds were held (deducted from available) at request time.
+    wallet.totalWithdrawn = round2(wallet.totalWithdrawn + payout.amount);
+  } else if (next === 'rejected') {
+    wallet.availableBalance = round2(wallet.availableBalance + payout.amount);
+  }
+  await wallet.save();
+
+  payout.status = next;
+  payout.processedBy = req.user.id;
+  payout.processedAt = new Date();
+  if (typeof req.body?.note === 'string') payout.note = req.body.note.slice(0, 300);
+  await payout.save();
+
+  await logAudit(req, `payout.${next}`, 'payout', payout._id, { amount: payout.amount, seller: String(payout.seller) });
+  await notifyUser(
+    payout.seller,
+    'payment',
+    next === 'paid' ? 'Payout sent' : next === 'rejected' ? 'Payout rejected' : 'Payout approved',
+    `Your payout of ${payout.amount.toFixed(2)} is ${next}.`,
+    '/seller',
+  );
+  const populated = await Payout.findById(payout._id).populate('seller', 'fullName email');
+  res.json(serializePayout(populated));
 });

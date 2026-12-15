@@ -1,6 +1,7 @@
 // backend/controllers/productController.js
 import mongoose from 'mongoose';
 import Product, { serializeProduct } from '../models/productModel.js';
+import Store from '../models/storeModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { parsePagination, escapeRegExp, cleanString, cleanPrice, cleanQuantity } from '../utils/validate.js';
 
@@ -92,8 +93,18 @@ function readProductFields(body, { partial = false } = {}) {
 // GET /api/products?category=&search=&page=&limit=&sort=&featured=&onlyDeals=
 // Backward compatible with ?dailyDeals=true (deals = discounted products).
 export const listProducts = asyncHandler(async (req, res) => {
-  const { category, search, featured, dailyDeals, onlyDeals, sort } = req.query;
+  const { category, search, featured, dailyDeals, onlyDeals, sort, store: storeParam } = req.query;
   const filter = {};
+
+  if (storeParam) {
+    const storeDoc = mongoose.isValidObjectId(storeParam)
+      ? await Store.findById(storeParam)
+      : await Store.findOne({ slug: storeParam });
+    if (!storeDoc) {
+      return res.json({ products: [], page: 1, limit: 20, total: 0, totalPages: 1 });
+    }
+    filter.store = storeDoc._id;
+  }
 
   if (category && category !== 'All') filter.category = category;
   if (search) filter.name = { $regex: escapeRegExp(search), $options: 'i' };
@@ -143,17 +154,34 @@ export const getProduct = asyncHandler(async (req, res) => {
 });
 
 // POST /api/products (supplier/admin) — JSON or multipart with optional image.
+// Suppliers must own an APPROVED store first; admins may sell platform-wide.
 export const createProduct = asyncHandler(async (req, res) => {
   const fields = readProductFields(req.body || {});
   const uploaded = req.file?.filename || null;
   const gallery = [...(fields.images || [])];
   // The uploaded file becomes the cover image and leads the gallery.
   if (uploaded && !gallery.includes(uploaded)) gallery.unshift(uploaded);
+
+  let storeId = null;
+  if (req.user.role === 'supplier') {
+    const store = await Store.findOne({ owner: req.user.id });
+    if (!store) {
+      throw new HttpError(403, 'Create your store first (Profile → My Store) before adding products');
+    }
+    if (store.status !== 'approved') {
+      throw new HttpError(403, `Your store is ${store.status}. An administrator must approve it before you can sell.`);
+    }
+    storeId = store._id;
+  } else if (req.body?.storeId && mongoose.isValidObjectId(req.body.storeId)) {
+    storeId = req.body.storeId;
+  }
+
   const product = await Product.create({
     ...fields,
     images: gallery,
     stock: fields.stock ?? 0,
     seller: req.user.id,
+    store: storeId,
     imageUrl: uploaded || gallery[0] || cleanString(req.body?.imageUrl, { max: 500 }) || null,
   });
   res.status(201).json(serializeProduct(product, hostOf(req)));

@@ -27,6 +27,10 @@ import orderRoutes from './routes/orders.js';
 import notificationRoutes from './routes/notifications.js';
 import settingsRoutes from './routes/settings.js';
 import adminRoutes from './routes/admin.js';
+import storeRoutes from './routes/stores.js';
+import sellerRoutes from './routes/seller.js';
+import deliveryRoutes from './routes/deliveries.js';
+import supportRoutes from './routes/support.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -83,6 +87,10 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/stores', storeRoutes);
+app.use('/api/seller', sellerRoutes);
+app.use('/api/deliveries', deliveryRoutes);
+app.use('/api/support', supportRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: 'Route not found' }));
 
