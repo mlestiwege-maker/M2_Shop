@@ -34,9 +34,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
+          node-version: 22
+          # No npm cache: setup-node cache-dependency-path resolution
+          # failed on this repo layout ("unable to cache dependencies").
       - name: Install dependencies
         working-directory: backend
         run: npm ci
