@@ -49,7 +49,7 @@ class _DailyDealsScreenState extends State<DailyDealsScreen> {
     if (widget.categoryHint != null && widget.categoryHint!.trim().isNotEmpty) {
       _selectedFilter = widget.categoryHint!.trim();
     }
-    _dealsFuture = ApiService.fetchDailyDeals();
+    _dealsFuture = ApiService.instance.fetchDailyDeals();
     _updateCountdown();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -75,7 +75,7 @@ class _DailyDealsScreenState extends State<DailyDealsScreen> {
 
   Future<void> _refresh() async {
     setState(() {
-      _dealsFuture = ApiService.fetchDailyDeals();
+      _dealsFuture = ApiService.instance.fetchDailyDeals();
     });
     await _dealsFuture;
   }

@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
+/// Product imagery with a branded gradient fallback.
+///
+/// Real product photos come from the backend (`/uploads/...` or a full URL).
+/// When a product has no photo we show a category gradient + icon — never a
+/// random stock photo pretending to be the product.
 class CategoryProductImage extends StatelessWidget {
   final String imageUrl;
   final String category;
@@ -16,119 +23,107 @@ class CategoryProductImage extends StatelessWidget {
     this.height,
   });
 
-  String _categoryPhotoUrl(String categoryKey) {
-    switch (categoryKey) {
+  List<Color> _gradientFor(String key) {
+    switch (key) {
       case 'electronics':
       case 'electronic':
       case 'gadget':
       case 'gadgets':
       case 'electronic gadgets':
       case 'electronics gadgets':
-        return 'https://picsum.photos/seed/m2-electronics/1200/900';
-      case 'clothing':
-        return 'https://picsum.photos/seed/m2-clothing/1200/900';
-      case 'books':
-        return 'https://picsum.photos/seed/m2-books/1200/900';
-      case 'toys':
-        return 'https://picsum.photos/seed/m2-toys/1200/900';
-      case 'furniture':
-        return 'https://picsum.photos/seed/m2-furniture/1200/900';
-      case 'beauty':
-        return 'https://picsum.photos/seed/m2-beauty/1200/900';
-      case 'sports':
-        return 'https://picsum.photos/seed/m2-sports/1200/900';
-      case 'food':
-        return 'https://picsum.photos/seed/m2-food/1200/900';
-      default:
-        return 'https://picsum.photos/seed/m2-general/1200/900';
-    }
-  }
-
-  List<Color> _categoryGradient(String categoryKey) {
-    switch (categoryKey) {
-      case 'electronics':
-      case 'electronic':
-      case 'gadget':
-      case 'gadgets':
         return const [Color(0xFF1D4ED8), Color(0xFF312E81)];
       case 'clothing':
-        return const [Color(0xFFDB2777), Color(0xFF831843)];
+      case 'fashion':
+        return const [Color(0xFF9333EA), Color(0xFF500724)];
       case 'books':
-        return const [Color(0xFF7C3AED), Color(0xFF4C1D95)];
+      case 'book':
+        return const [Color(0xFF7C3AED), Color(0xFF2E1065)];
       case 'toys':
-        return const [Color(0xFFF59E0B), Color(0xFF92400E)];
+      case 'toy':
+        return const [Color(0xFFB45309), Color(0xFF451A03)];
       case 'furniture':
-        return const [Color(0xFF14B8A6), Color(0xFF115E59)];
+      case 'home & living':
+      case 'home':
+        return const [Color(0xFF0F766E), Color(0xFF042F2E)];
       case 'beauty':
-        return const [Color(0xFFEC4899), Color(0xFF9D174D)];
+        return const [Color(0xFFDB2777), Color(0xFF500724)];
       case 'sports':
-        return const [Color(0xFF22C55E), Color(0xFF14532D)];
+      case 'sport':
+        return const [Color(0xFF15803D), Color(0xFF052E16)];
       case 'food':
-        return const [Color(0xFFF97316), Color(0xFF7C2D12)];
+      case 'grocery':
+        return const [Color(0xFFEA580C), Color(0xFF431407)];
       default:
-        return const [Color(0xFF6366F1), Color(0xFF312E81)];
+        return const [Color(0xFF6D28D9), Color(0xFF2E1065)];
     }
   }
 
-  IconData _categoryIcon(String categoryKey) {
-    switch (categoryKey) {
+  IconData _iconFor(String key) {
+    switch (key) {
       case 'electronics':
       case 'electronic':
       case 'gadget':
       case 'gadgets':
-        return Icons.devices;
+      case 'electronic gadgets':
+      case 'electronics gadgets':
+        return Icons.devices_rounded;
       case 'clothing':
-        return Icons.checkroom;
+      case 'fashion':
+        return Icons.checkroom_rounded;
       case 'books':
-        return Icons.menu_book;
+      case 'book':
+        return Icons.menu_book_rounded;
       case 'toys':
-        return Icons.toys;
+      case 'toy':
+        return Icons.toys_rounded;
       case 'furniture':
-        return Icons.chair;
+      case 'home & living':
+      case 'home':
+        return Icons.chair_rounded;
       case 'beauty':
-        return Icons.spa;
+        return Icons.spa_rounded;
       case 'sports':
-        return Icons.sports_soccer;
+      case 'sport':
+        return Icons.sports_soccer_rounded;
       case 'food':
-        return Icons.restaurant;
+      case 'grocery':
+        return Icons.restaurant_rounded;
       default:
-        return Icons.shopping_bag;
+        return Icons.shopping_bag_rounded;
     }
   }
 
   Widget _visualFallback() {
-    final categoryKey = category.trim().toLowerCase();
-    final gradient = _categoryGradient(categoryKey);
-    final icon = _categoryIcon(categoryKey);
-
+    final key = category.trim().toLowerCase();
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: gradient,
+          colors: _gradientFor(key),
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(4),
+        color: AppColors.surface,
       ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 34),
-            const SizedBox(height: 6),
+            Icon(_iconFor(key), color: Colors.white.withValues(alpha: 0.9), size: 40),
+            const SizedBox(height: 8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                category.trim().isEmpty ? 'Product' : category,
+                category.trim().isEmpty ? 'M2 Shop' : category,
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
+                  color: Colors.white70,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
                 ),
               ),
             ),
@@ -140,34 +135,18 @@ class CategoryProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final categoryKey = category.trim().toLowerCase();
     final normalized = imageUrl.trim();
-
     if (normalized.isEmpty || normalized.toLowerCase() == 'null') {
-      final categoryPhoto = _categoryPhotoUrl(categoryKey);
-      return Image.network(
-        categoryPhoto,
-        fit: fit,
-        width: width,
-        height: height,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return _visualFallback();
-        },
-        errorBuilder: (_, __, ___) => _visualFallback(),
-      );
+      return _visualFallback();
     }
-
     return Image.network(
       normalized,
       fit: fit,
       width: width,
       height: height,
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
-        return _visualFallback();
-      },
-      errorBuilder: (_, __, ___) => _visualFallback(),
+      loadingBuilder: (context, child, progress) =>
+          progress == null ? child : _visualFallback(),
+      errorBuilder: (_, _, _) => _visualFallback(),
     );
   }
 }

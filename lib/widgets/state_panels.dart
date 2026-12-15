@@ -23,14 +23,14 @@ class EmptyStateCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade700),
+        color: const Color(0xFF191923),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF2B2B3A)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white70, size: 34),
+          Icon(icon, color: const Color(0xFF9B5CFF), size: 34),
           const SizedBox(height: 10),
           Text(
             title,
@@ -101,8 +101,8 @@ class ProductGridSkeleton extends StatelessWidget {
       itemBuilder: (_, __) {
         return Container(
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(14),
+            color: const Color(0xFF191923),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,7 +110,7 @@ class ProductGridSkeleton extends StatelessWidget {
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
+                    color: const Color(0xFF191923),
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(14),
                       topRight: Radius.circular(14),

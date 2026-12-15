@@ -6,6 +6,7 @@ import '../providers/shopping_behavior_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/compare_quick_fab.dart';
 import '../widgets/product_card.dart';
+import 'product_detail_screen.dart';
 import '../widgets/responsive_grid.dart';
 import '../widgets/state_panels.dart';
 
@@ -55,12 +56,17 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
 
   Future<void> _loadProducts() async {
     setState(() => _loading = true);
-    final products = await ApiService.fetchProducts();
-    if (!mounted) return;
-    setState(() {
-      _allProducts = products;
-      _loading = false;
-    });
+    try {
+      final products = await ApiService.instance.fetchProducts();
+      if (!mounted) return;
+      setState(() {
+        _allProducts = products;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
   }
 
   @override
@@ -116,7 +122,7 @@ class _RecentlyViewedScreenState extends State<RecentlyViewedScreen> {
                                 context,
                                 childAspectRatio: 0.68,
                               ),
-                              itemBuilder: (context, index) => ProductCard(product: visible[index]),
+                              itemBuilder: (context, index) => ProductCard(product: visible[index], onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailScreen(product: visible[index])))),
                             ),
                           ),
                           if (canLoadMore)

@@ -19,6 +19,23 @@ export const quoteCoupon = asyncHandler(async (req, res) => {
   }
 });
 
+// GET /api/coupons/active (auth) — shopper-facing offers (no redemption counters).
+export const listActiveCoupons = asyncHandler(async (_req, res) => {
+  const now = new Date();
+  const coupons = await Coupon.find({
+    isActive: true,
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+  })
+    .sort({ discountPercent: -1 })
+    .select('code description discountPercent minSubtotal expiresAt')
+    .lean();
+  res.json(
+    coupons.filter(
+      (c) => c.maxRedemptions == null || (c.redeemedCount || 0) < c.maxRedemptions,
+    ),
+  );
+});
+
 // GET /api/coupons (admin)
 export const listCoupons = asyncHandler(async (_req, res) => {
   const coupons = await Coupon.find().sort({ createdAt: -1 }).limit(200);

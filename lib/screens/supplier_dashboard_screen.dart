@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 
 class SupplierDashboardScreen extends StatefulWidget {
@@ -16,9 +18,10 @@ class _SupplierDashboardScreenState extends State<SupplierDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _suppliers = ApiService.fetchSuppliers();
-    _orders = ApiService.fetchOrders();
-    _rfqs = ApiService.fetchRfqs();
+    final token = context.read<AuthProvider>().token;
+    _suppliers = ApiService.instance.fetchSuppliers();
+    _orders = ApiService.instance.fetchOrders(token: token);
+    _rfqs = ApiService.instance.fetchRfqs(token: token);
   }
 
   @override
@@ -33,9 +36,10 @@ class _SupplierDashboardScreenState extends State<SupplierDashboardScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           setState(() {
-            _suppliers = ApiService.fetchSuppliers();
-            _orders = ApiService.fetchOrders();
-            _rfqs = ApiService.fetchRfqs();
+            final token = context.read<AuthProvider>().token;
+            _suppliers = ApiService.instance.fetchSuppliers();
+            _orders = ApiService.instance.fetchOrders(token: token);
+            _rfqs = ApiService.instance.fetchRfqs(token: token);
           });
         },
         child: SingleChildScrollView(

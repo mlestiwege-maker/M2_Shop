@@ -14,6 +14,7 @@ export const createRfq = asyncHandler(async (req, res) => {
   }
   const targetPrice = req.body?.targetPrice != null ? cleanPrice(req.body.targetPrice) : null;
   const rfq = await RFQ.create({
+    user: req.user?.id || null,
     buyerName,
     email,
     productName,
@@ -25,8 +26,12 @@ export const createRfq = asyncHandler(async (req, res) => {
   res.status(201).json({ message: 'RFQ created successfully', data: rfq });
 });
 
-// GET /api/rfqs (staff only — enforced in routes)
-export const listRfqs = asyncHandler(async (_req, res) => {
-  const rfqs = await RFQ.find().sort({ createdAt: -1 }).limit(100);
+// GET /api/rfqs — staff see all; signed-in buyers see their own.
+export const listRfqs = asyncHandler(async (req, res) => {
+  const privileged = req.user && (req.user.role === 'admin' || req.user.role === 'supplier');
+  const filter = privileged
+    ? {}
+    : { $or: [{ user: req.user.id }, { email: req.user.email }] };
+  const rfqs = await RFQ.find(filter).sort({ createdAt: -1 }).limit(100);
   res.json(rfqs);
 });

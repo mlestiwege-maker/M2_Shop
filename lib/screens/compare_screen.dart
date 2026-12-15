@@ -87,12 +87,17 @@ class _CompareScreenState extends State<CompareScreen> {
 
   Future<void> _loadProducts() async {
     setState(() => _loading = true);
-    final products = await ApiService.fetchProducts();
-    if (!mounted) return;
-    setState(() {
-      _allProducts = products;
-      _loading = false;
-    });
+    try {
+      final products = await ApiService.instance.fetchProducts();
+      if (!mounted) return;
+      setState(() {
+        _allProducts = products;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
   }
 
   @override

@@ -1,199 +1,246 @@
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:async';
 import 'dart:convert';
-import '../config/api_config.dart';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/user.dart';
+import '../services/api_service.dart';
+
+/// Authentication state.
+///
+/// The JWT lives in platform secure storage (Keychain/Keystore), never in
+/// SharedPreferences. Only non-sensitive profile fields are kept in prefs.
+/// Logout removes *only* auth keys — wishlist/cart/compare data survives.
 class AuthProvider with ChangeNotifier {
+  AuthProvider({ApiService? apiService, FlutterSecureStorage? storage})
+      : _api = apiService ?? ApiService.instance,
+        _storage = storage ?? const FlutterSecureStorage() {
+    loadSession();
+  }
+
+  final ApiService _api;
+  final FlutterSecureStorage _storage;
+
+  static const _tokenKey = 'auth_token';
+  static const _userIdKey = 'user_id';
+  static const _fullNameKey = 'user_full_name';
+  static const _emailKey = 'user_email';
+  static const _profilePicKey = 'user_profile_pic';
+  static const _roleKey = 'user_role';
+
   String? _token;
   String? _userId;
   String? _fullName;
   String? _email;
   String? _profilePicUrl;
+  String? _role;
   bool _isLoading = false;
   String? _errorMessage;
 
-  // Getters
   String? get token => _token;
   String? get userId => _userId;
   String? get fullName => _fullName;
   String? get email => _email;
   String? get profilePicUrl => _profilePicUrl;
+  String? get role => _role;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
-  bool get isAuthenticated => _token != null;
+  bool get isAuthenticated => _token != null && _token!.isNotEmpty;
+  bool get isAdmin => _role == 'admin';
+  bool get isSupplier => _role == 'supplier' || _role == 'admin';
 
-  AuthProvider() {
-    loadToken();
+  static bool _isTokenExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      final payload = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final exp = payload['exp'];
+      if (exp is num) {
+        return DateTime.now().millisecondsSinceEpoch >= exp * 1000;
+      }
+      return false;
+    } catch (_) {
+      return false; // opaque token: let the server decide
+    }
   }
 
-  /// Register new user
+  void _applyAuthResponse(Map<String, dynamic> data) {
+    _token = data['token']?.toString();
+    final user = data['user'];
+    if (user is Map<String, dynamic>) {
+      _userId = user['id']?.toString();
+      _fullName = user['fullName']?.toString();
+      _email = user['email']?.toString();
+      _profilePicUrl = user['profilePicUrl']?.toString();
+      _role = user['role']?.toString() ?? 'buyer';
+    }
+  }
+
+  Future<void> _persistSession() async {
+    if (_token != null) {
+      await _storage.write(key: _tokenKey, value: _token);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (_userId != null) await prefs.setString(_userIdKey, _userId!);
+    if (_fullName != null) await prefs.setString(_fullNameKey, _fullName!);
+    if (_email != null) await prefs.setString(_emailKey, _email!);
+    if (_profilePicUrl != null) {
+      await prefs.setString(_profilePicKey, _profilePicUrl!);
+    }
+    if (_role != null) await prefs.setString(_roleKey, _role!);
+  }
+
+  Future<void> _clearSession() async {
+    await _storage.delete(key: _tokenKey);
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in [_userIdKey, _fullNameKey, _emailKey, _profilePicKey, _roleKey]) {
+      await prefs.remove(key);
+    }
+  }
+
+  /// Restore a saved session (called on startup). Expired tokens are dropped.
+  Future<void> loadSession() async {
+    try {
+      final savedToken = await _storage.read(key: _tokenKey);
+      final prefs = await SharedPreferences.getInstance();
+      _token = savedToken;
+      _userId = prefs.getString(_userIdKey);
+      _fullName = prefs.getString(_fullNameKey);
+      _email = prefs.getString(_emailKey);
+      _profilePicUrl = prefs.getString(_profilePicKey);
+      _role = prefs.getString(_roleKey);
+      if (_token != null && _isTokenExpired(_token!)) {
+        await _clearSession();
+        _token = null;
+        _userId = null;
+        _fullName = null;
+        _email = null;
+        _profilePicUrl = null;
+        _role = null;
+      }
+    } catch (e) {
+      debugPrint('Error loading session: $e');
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Backwards-compatible alias.
+  Future<void> loadToken() => loadSession();
+
+  Future<bool> _run(Future<Map<String, dynamic>> Function() action, String failurePrefix) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final data = await action();
+      _applyAuthResponse(data);
+      await _persistSession();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (e) {
+      _errorMessage = '$failurePrefix: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> register({
     required String email,
     required String password,
     required String confirmPassword,
     required String fullName,
-  }) async {
+    String role = 'buyer',
+  }) {
+    return _run(
+      () => _api.register(
+        fullName: fullName,
+        email: email,
+        password: password,
+        confirmPassword: confirmPassword,
+        role: role,
+      ),
+      'Registration failed',
+    );
+  }
+
+  Future<bool> login(String email, String password) {
+    return _run(() => _api.login(email, password), 'Login failed');
+  }
+
+  /// Requests a password-reset code. Returns the server response map, which
+  /// in development also carries `devResetToken` for local testing.
+  Future<Map<String, dynamic>> forgotPassword(String email) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
-
     try {
-      if (email.isEmpty || password.isEmpty || fullName.isEmpty) {
-        throw Exception('Email, password, and full name cannot be empty');
-      }
-
-      if (password.length < 6) {
-        throw Exception('Password must be at least 6 characters');
-      }
-
-      if (password != confirmPassword) {
-        throw Exception('Passwords do not match');
-      }
-
-      final response = await http.post(
-        Uri.parse('${ApiConfig.authEndpoint}/register'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email.trim(),
-          'password': password,
-          'confirmPassword': confirmPassword,
-          'fullName': fullName.trim(),
-        }),
-      ).timeout(const Duration(seconds: ApiConfig.requestTimeoutSeconds));
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        _token = data['token'];
-        _userId = data['user']['id'];
-        _email = data['user']['email'];
-        _fullName = data['user']['fullName'];
-        _profilePicUrl = data['user']['profilePicUrl'];
-
-        // Save to local storage
-        await _saveToPreferences();
-        notifyListeners();
-        return true;
-      } else {
-        final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Registration failed');
-      }
-    } catch (e) {
-      if (e is TimeoutException) {
-        _errorMessage =
-            'Registration timed out. Ensure backend is running at ${ApiConfig.baseUrl}.';
-      } else {
-        _errorMessage = 'Registration failed: ${e.toString()}';
-      }
-      debugPrint('Register error: $_errorMessage');
-      notifyListeners();
-      return false;
+      return await _api.forgotPassword(email);
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      return const {};
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Login with email and password
-  Future<bool> login(String email, String password) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+  Future<bool> resetPassword(String token, String password, String confirmPassword) {
+    return _run(() => _api.resetPassword(token, password, confirmPassword), 'Password reset failed');
+  }
 
+  /// Re-fetch the profile from the server (name, role, addresses).
+  Future<User?> refreshProfile() async {
+    if (!isAuthenticated) return null;
     try {
-      if (email.isEmpty || password.isEmpty) {
-        throw Exception('Email and password cannot be empty');
-      }
-
-      final response = await http.post(
-        Uri.parse('${ApiConfig.authEndpoint}/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email.trim(),
-          'password': password,
-        }),
-      ).timeout(const Duration(seconds: ApiConfig.requestTimeoutSeconds));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        _token = data['token'];
-        _userId = data['user']['id'];
-        _email = data['user']['email'];
-        _fullName = data['user']['fullName'];
-        _profilePicUrl = data['user']['profilePicUrl'];
-
-        // Save to local storage
-        await _saveToPreferences();
-        notifyListeners();
-        return true;
-      } else {
-        final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Login failed');
-      }
+      final user = await _api.fetchProfile(_token!);
+      _userId = user.id;
+      _fullName = user.fullName;
+      _email = user.email;
+      _profilePicUrl = user.profilePicUrl;
+      _role = user.role;
+      await _persistSession();
+      notifyListeners();
+      return user;
     } catch (e) {
-      if (e is TimeoutException) {
-        _errorMessage =
-            'Login timed out. Keep backend running and verify API URL: ${ApiConfig.baseUrl}';
-      } else {
-        _errorMessage = 'Login failed: ${e.toString()}';
-      }
-      debugPrint('Login error: $_errorMessage');
-      notifyListeners();
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+      debugPrint('refreshProfile failed: $e');
+      return null;
     }
   }
 
-  /// Logout user
+  Future<bool> updateFullName(String fullName) async {
+    if (!isAuthenticated) return false;
+    try {
+      final user = await _api.updateProfile(_token!, fullName: fullName);
+      _fullName = user.fullName;
+      await _persistSession();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     _token = null;
     _userId = null;
     _fullName = null;
     _email = null;
     _profilePicUrl = null;
+    _role = null;
     _errorMessage = null;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-
+    await _clearSession();
     notifyListeners();
   }
 
-  /// Load saved token from local storage
-  Future<void> loadToken() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _token = prefs.getString('auth_token');
-      _userId = prefs.getString('user_id');
-      _fullName = prefs.getString('user_full_name');
-      _email = prefs.getString('user_email');
-      _profilePicUrl = prefs.getString('user_profile_pic');
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error loading token: $e');
-    }
-  }
-
-  /// Save authentication data to local storage
-  Future<void> _saveToPreferences() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (_token != null) await prefs.setString('auth_token', _token!);
-      if (_userId != null) await prefs.setString('user_id', _userId!);
-      if (_email != null) await prefs.setString('user_email', _email!);
-      if (_fullName != null) await prefs.setString('user_full_name', _fullName!);
-      if (_profilePicUrl != null) {
-        await prefs.setString('user_profile_pic', _profilePicUrl!);
-      }
-    } catch (e) {
-      debugPrint('Error saving preferences: $e');
-    }
-  }
-
-  /// Clear error message
   void clearError() {
     _errorMessage = null;
     notifyListeners();

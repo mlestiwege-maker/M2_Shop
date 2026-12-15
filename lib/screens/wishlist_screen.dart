@@ -7,6 +7,7 @@ import 'compare_screen.dart';
 import '../services/api_service.dart';
 import '../widgets/compare_quick_fab.dart';
 import '../widgets/product_card.dart';
+import 'product_detail_screen.dart';
 import '../widgets/responsive_grid.dart';
 import '../widgets/state_panels.dart';
 
@@ -67,12 +68,17 @@ class _WishlistScreenState extends State<WishlistScreen> {
 
   Future<void> _loadProducts() async {
     setState(() => _loading = true);
-    final products = await ApiService.fetchProducts();
-    if (!mounted) return;
-    setState(() {
-      _allProducts = products;
-      _loading = false;
-    });
+    try {
+      final products = await ApiService.instance.fetchProducts();
+      if (!mounted) return;
+      setState(() {
+        _allProducts = products;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
   }
 
   @override
@@ -418,7 +424,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
                                                 )
                                               : null,
                                         ),
-                                        child: ProductCard(product: product),
+                                        child: ProductCard(product: product, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailScreen(product: product))),),
                                       ),
                                     ),
                                     if (_selectionMode)

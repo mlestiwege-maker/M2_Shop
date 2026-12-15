@@ -34,7 +34,7 @@ class _ContactScreenState extends State<ContactScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _submitting = true);
-    final ok = await ApiService.submitContact({
+    final ok = await ApiService.instance.submitContact({
       'companyName': _companyController.text.trim(),
       'contactPerson': _personController.text.trim(),
       'email': _emailController.text.trim(),
