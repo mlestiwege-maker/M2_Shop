@@ -14,6 +14,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned to the toolchain this codebase is developed/verified
+          # against. Newer Flutter versions deprecate APIs used here
+          # (e.g. package:flutter/material.dart in 3.50) and would fail
+          # analysis for unrelated reasons — bump deliberately.
+          flutter-version: '3.38.3'
           cache: true
       - name: Install dependencies
         run: flutter pub get
