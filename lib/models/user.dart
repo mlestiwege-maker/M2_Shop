@@ -54,6 +54,8 @@ class User {
   final String? profilePicUrl;
   final String role;
   final List<Address> addresses;
+  final int loyaltyPoints;
+  final String? referralCode;
 
   const User({
     required this.id,
@@ -62,6 +64,8 @@ class User {
     this.profilePicUrl,
     this.role = 'buyer',
     this.addresses = const [],
+    this.loyaltyPoints = 0,
+    this.referralCode,
   });
 
   factory User.fromJson(Map<String, dynamic> json) => User(
@@ -74,6 +78,8 @@ class User {
             .whereType<Map<String, dynamic>>()
             .map(Address.fromJson)
             .toList(),
+        loyaltyPoints: (json['loyaltyPoints'] as num?)?.toInt() ?? 0,
+        referralCode: json['referralCode']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -83,5 +89,7 @@ class User {
         'profilePicUrl': profilePicUrl,
         'role': role,
         'addresses': addresses.map((a) => a.toJson()).toList(),
+        'loyaltyPoints': loyaltyPoints,
+        if (referralCode != null) 'referralCode': referralCode,
       };
 }

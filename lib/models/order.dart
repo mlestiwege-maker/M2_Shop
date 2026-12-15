@@ -4,6 +4,7 @@ class OrderItem {
   final String productId;
   final String name;
   final String? imageUrl;
+  final String variantLabel;
   final double priceAtPurchase;
   final int quantity;
 
@@ -11,6 +12,7 @@ class OrderItem {
     required this.productId,
     required this.name,
     this.imageUrl,
+    this.variantLabel = '',
     required this.priceAtPurchase,
     required this.quantity,
   });
@@ -19,6 +21,7 @@ class OrderItem {
         productId: (json['product'] ?? json['productId'] ?? '').toString(),
         name: json['name']?.toString() ?? '',
         imageUrl: json['imageUrl']?.toString(),
+        variantLabel: json['variantLabel']?.toString() ?? '',
         priceAtPurchase: (json['priceAtPurchase'] as num?)?.toDouble() ?? 0,
         quantity: (json['quantity'] as num?)?.toInt() ?? 1,
       );
@@ -35,10 +38,13 @@ class ShopOrder {
   final double deliveryFee;
   final double total;
   final String? couponCode;
-  final String paymentMethod; // cod | card
+  final int loyaltyPointsRedeemed;
+  final double loyaltyDiscount;
+  final String paymentMethod; // cod | card | ecocash | onemoney | innbucks | bank_transfer
   final String paymentStatus; // pending | paid | failed | refunded
   final String status; // confirmed|packed|shipped|delivered|cancelled
   final String? trackingNumber;
+  final DateTime? estimatedDeliveryAt;
   final DateTime? createdAt;
 
   const ShopOrder({
@@ -50,10 +56,13 @@ class ShopOrder {
     required this.deliveryFee,
     required this.total,
     this.couponCode,
+    this.loyaltyPointsRedeemed = 0,
+    this.loyaltyDiscount = 0,
     required this.paymentMethod,
     required this.paymentStatus,
     required this.status,
     this.trackingNumber,
+    this.estimatedDeliveryAt,
     this.createdAt,
   });
 
@@ -71,10 +80,15 @@ class ShopOrder {
         deliveryFee: (json['deliveryFee'] as num?)?.toDouble() ?? 0,
         total: (json['total'] as num?)?.toDouble() ?? 0,
         couponCode: json['couponCode']?.toString(),
+        loyaltyPointsRedeemed: (json['loyaltyPointsRedeemed'] as num?)?.toInt() ?? 0,
+        loyaltyDiscount: (json['loyaltyDiscount'] as num?)?.toDouble() ?? 0,
         paymentMethod: json['paymentMethod']?.toString() ?? 'cod',
         paymentStatus: json['paymentStatus']?.toString() ?? 'pending',
         status: json['status']?.toString() ?? 'confirmed',
         trackingNumber: json['trackingNumber']?.toString(),
+        estimatedDeliveryAt: json['estimatedDeliveryAt'] != null
+            ? DateTime.tryParse(json['estimatedDeliveryAt'].toString())
+            : null,
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'].toString())
             : null,

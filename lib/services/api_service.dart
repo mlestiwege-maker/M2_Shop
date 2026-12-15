@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../models/app_notification.dart';
 import '../models/order.dart';
+import '../models/payment_transaction.dart';
 import '../models/product.dart';
+import '../models/question.dart';
 import '../models/review.dart';
+import '../models/store_settings.dart';
 import '../models/user.dart';
 
 /// Typed API failure with a user-facing [message] and HTTP [statusCode].
@@ -324,6 +328,7 @@ class ApiService {
     required String password,
     required String confirmPassword,
     String role = 'buyer',
+    String? referralCode,
   }) async {
     final data = await _send('POST', _uri('${ApiConfig.authEndpoint}/register'), body: {
       'fullName': fullName.trim(),
@@ -331,6 +336,8 @@ class ApiService {
       'password': password,
       'confirmPassword': confirmPassword,
       'role': role,
+      if (referralCode != null && referralCode.trim().isNotEmpty)
+        'referralCode': referralCode.trim(),
     });
     return Map<String, dynamic>.from(data as Map);
   }
@@ -504,6 +511,11 @@ class ApiService {
     return const [];
   }
 
+  Future<void> createCategory(String token, String name) async {
+    await _send('POST', _uri(ApiConfig.categoriesEndpoint),
+        token: token, body: {'name': name});
+  }
+
   Future<bool> createProduct(Product product, String token) async {
     try {
       await _send('POST', _uri(ApiConfig.productsEndpoint),
@@ -578,6 +590,7 @@ class ApiService {
     String? addressId,
     required String paymentMethod,
     String? couponCode,
+    int loyaltyPointsRedeemed = 0,
   }) async {
     final data = await _send('POST', _uri(ApiConfig.ordersEndpoint), token: token, body: {
       'items': items,
@@ -585,6 +598,7 @@ class ApiService {
       if (addressId != null) 'addressId': addressId,
       'paymentMethod': paymentMethod,
       if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+      if (loyaltyPointsRedeemed > 0) 'loyaltyPointsRedeemed': loyaltyPointsRedeemed,
     });
     final map = Map<String, dynamic>.from(data as Map);
     final orderJson = (map['order'] as Map<String, dynamic>?) ?? map;
@@ -656,6 +670,213 @@ class ApiService {
       String token, String orderId, String paymentIntentId) async {
     await _send('POST', _uri('${ApiConfig.baseUrl}/payments/confirm'),
         token: token, body: {'orderId': orderId, 'paymentIntentId': paymentIntentId});
+  }
+
+  // ---------------------------------------------------------------------------
+  // Q&A, notifications, settings, transactions, Paynow, admin, account
+  // ---------------------------------------------------------------------------
+
+  Future<List<ProductQuestion>> fetchQuestions(String productId) async {
+    final data = await _send(
+        'GET', _uri('${ApiConfig.productsEndpoint}/$productId/questions'));
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(ProductQuestion.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<ProductQuestion> askQuestion(
+      String productId, String question, String token) async {
+    final data = await _send(
+      'POST',
+      _uri('${ApiConfig.productsEndpoint}/$productId/questions'),
+      token: token,
+      body: {'question': question},
+    );
+    return ProductQuestion.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<ProductQuestion> answerQuestion(
+      String productId, String questionId, String answer, String token) async {
+    final data = await _send(
+      'PATCH',
+      _uri('${ApiConfig.productsEndpoint}/$productId/questions/$questionId'),
+      token: token,
+      body: {'answer': answer},
+    );
+    return ProductQuestion.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<ShopOrder> cancelOrder(String orderId, String token) async {
+    final data = await _send('POST',
+        _uri('${ApiConfig.ordersEndpoint}/$orderId/cancel'),
+        token: token, body: {});
+    return ShopOrder.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<AppNotification>> fetchNotifications(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/notifications'),
+        token: token);
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().map(AppNotification.fromJson).toList();
+    }
+    return const [];
+  }
+
+  Future<void> markNotificationRead(String id, String token) async {
+    await _send('PATCH', _uri('${ApiConfig.baseUrl}/notifications/$id/read'),
+        token: token, body: {});
+  }
+
+  Future<void> markAllNotificationsRead(String token) async {
+    await _send('PATCH', _uri('${ApiConfig.baseUrl}/notifications/read-all'),
+        token: token, body: {});
+  }
+
+  Future<void> broadcastNotification(
+      String token, String title, String body) async {
+    await _send('POST', _uri('${ApiConfig.baseUrl}/notifications/broadcast'),
+        token: token, body: {'title': title, 'body': body});
+  }
+
+  Future<StoreSettings> fetchSettings() async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/settings'));
+    return StoreSettings.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<StoreSettings> updateSettings(
+      String token, StoreSettings settings) async {
+    final data = await _send('PATCH', _uri('${ApiConfig.baseUrl}/settings'),
+        token: token, body: settings.toJson());
+    return StoreSettings.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<PaymentTransaction>> fetchTransactions(String token,
+      {bool all = false}) async {
+    final data = await _send(
+      'GET',
+      _uri('${ApiConfig.baseUrl}/payments/transactions',
+          {if (all) 'all': 'true'}),
+      token: token,
+    );
+    if (data is List) {
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(PaymentTransaction.fromJson)
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<Map<String, dynamic>> initiatePaynow(
+      String token, String orderId, String method) async {
+    final data = await _send(
+      'POST',
+      _uri('${ApiConfig.baseUrl}/payments/paynow/initiate'),
+      token: token,
+      body: {'orderId': orderId, 'method': method},
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<Map<String, dynamic>> pollPaynow(String token, String orderId) async {
+    final data = await _send(
+      'POST',
+      _uri('${ApiConfig.baseUrl}/payments/paynow/poll'),
+      token: token,
+      body: {'orderId': orderId},
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<void> refundOrder(String orderId, String token) async {
+    await _send('POST', _uri('${ApiConfig.baseUrl}/payments/$orderId/refund'),
+        token: token, body: {});
+  }
+
+  Future<User> uploadAvatar(String token, List<int> bytes, String filename) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.userEndpoint}/avatar'),
+    );
+    request.headers['Authorization'] = 'Bearer $token';
+    request.files.add(http.MultipartFile.fromBytes('image', bytes, filename: filename));
+    final streamed = await _client.send(request).timeout(
+        Duration(seconds: ApiConfig.requestTimeoutSeconds));
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {}
+      throw ApiException(_errorMessage(decoded, response.statusCode),
+          statusCode: response.statusCode);
+    }
+    _markBackendAvailable();
+    return User.fromJson(Map<String, dynamic>.from(jsonDecode(response.body) as Map));
+  }
+
+  Future<void> deleteAccount(String token, String password) async {
+    await _send('DELETE', _uri('${ApiConfig.userEndpoint}/account'),
+        token: token, body: {'password': password});
+  }
+
+  // Admin ---------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> fetchAdminStats(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/admin/stats'),
+        token: token);
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdminUsers(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/admin/users'),
+        token: token);
+    if (data is Map && data['users'] is List) {
+      return (data['users'] as List).whereType<Map<String, dynamic>>().toList();
+    }
+    return const [];
+  }
+
+  Future<void> setUserRole(String token, String userId, String role) async {
+    await _send('PATCH', _uri('${ApiConfig.baseUrl}/admin/users/$userId/role'),
+        token: token, body: {'role': role});
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdminReviews(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/admin/reviews'),
+        token: token);
+    if (data is List) return data.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<void> deleteAdminReview(String token, String reviewId) async {
+    await _send('DELETE', _uri('${ApiConfig.baseUrl}/admin/reviews/$reviewId'),
+        token: token);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAuditLog(String token) async {
+    final data = await _send('GET', _uri('${ApiConfig.baseUrl}/admin/audit'),
+        token: token);
+    if (data is List) return data.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<void> createCoupon(
+    String token, {
+    required String code,
+    required double discountPercent,
+    String description = '',
+    double minSubtotal = 0,
+  }) async {
+    await _send('POST', _uri('${ApiConfig.baseUrl}/coupons'),
+        token: token,
+        body: {
+          'code': code,
+          'discountPercent': discountPercent,
+          'description': description,
+          'minSubtotal': minSubtotal,
+        });
   }
 
   // ---------------------------------------------------------------------------

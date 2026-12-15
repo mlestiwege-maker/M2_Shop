@@ -21,6 +21,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
+  final _referralController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   String _role = 'buyer'; // buyer | supplier
@@ -31,6 +32,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _referralController.dispose();
     super.dispose();
   }
 
@@ -69,6 +71,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       confirmPassword: _confirmController.text,
       fullName: _fullNameController.text.trim(),
       role: _role,
+      referralCode: _referralController.text.trim().isEmpty
+          ? null
+          : _referralController.text.trim(),
     );
     if (!mounted || !success) return;
     if (Navigator.canPop(context)) {
@@ -156,6 +161,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(width: 10),
                       Expanded(child: _roleChip('supplier', 'Sell', Icons.storefront_outlined)),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  const _Label('Referral code (optional)'),
+                  TextField(
+                    controller: _referralController,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: "Have a friend's code? Earn 50 points",
+                      prefixIcon: Icon(Icons.card_giftcard_outlined),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   const _Label('Password'),

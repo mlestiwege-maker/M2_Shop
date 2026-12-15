@@ -9,10 +9,12 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
   static const String _wishlistKey = 'shop_wishlist_ids';
   static const String _recentlyViewedKey = 'shop_recently_viewed_ids';
   static const String _compareKey = 'shop_compare_ids';
+  static const String _wishlistSnapshotKey = 'shop_wishlist_snapshots';
 
   Set<String>? _wishlistIds = <String>{};
   List<String>? _recentlyViewedIds = <String>[];
   Set<String>? _compareIds = <String>{};
+  Map<String, Map<String, dynamic>> _wishlistSnapshots = {};
 
   bool _isLoaded = false;
 
@@ -37,6 +39,11 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
     _ensureCollections();
     return Set<String>.unmodifiable(_compareIds!);
   }
+
+  /// Price/stock captured when each product was wishlisted — powers
+  /// price-drop and back-in-stock alerts in the notification centre.
+  Map<String, Map<String, dynamic>> get wishlistSnapshots =>
+      Map.unmodifiable(_wishlistSnapshots);
 
   Future<void> loadState() async {
     try {
@@ -72,6 +79,16 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
             ..addAll(decoded.map((e) => e?.toString()).whereType<String>());
         }
       }
+
+      final snapshotRaw = prefs.getString(_wishlistSnapshotKey);
+      if (snapshotRaw != null && snapshotRaw.isNotEmpty) {
+        final decoded = jsonDecode(snapshotRaw);
+        if (decoded is Map<String, dynamic>) {
+          _wishlistSnapshots = decoded.map(
+            (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+          );
+        }
+      }
     } catch (e) {
       debugPrint('Failed to load shopping behavior: $e');
     } finally {
@@ -94,8 +111,13 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
     _ensureCollections();
     if (_wishlistIds!.contains(product.id)) {
       _wishlistIds!.remove(product.id);
+      _wishlistSnapshots.remove(product.id);
     } else {
       _wishlistIds!.add(product.id);
+      _wishlistSnapshots[product.id] = {
+        'price': product.price,
+        'stock': product.stock,
+      };
     }
     await _persist();
     notifyListeners();
@@ -108,6 +130,7 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
       if (_wishlistIds!.remove(id)) {
         changed = true;
       }
+      _wishlistSnapshots.remove(id);
     }
     if (!changed) return;
     await _persist();
@@ -305,6 +328,7 @@ class ShoppingBehaviorProvider extends ChangeNotifier {
       await prefs.setString(_wishlistKey, jsonEncode(_wishlistIds!.toList()));
       await prefs.setString(_recentlyViewedKey, jsonEncode(_recentlyViewedIds!));
       await prefs.setString(_compareKey, jsonEncode(_compareIds!.toList()));
+      await prefs.setString(_wishlistSnapshotKey, jsonEncode(_wishlistSnapshots));
     } catch (e) {
       debugPrint('Failed to persist shopping behavior: $e');
     }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_stripe/flutter_stripe.dart' hide Address;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
 import '../models/order.dart';
@@ -28,8 +29,10 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  static const double _deliveryFee = 6.99;
-  static const double _freeAbove = 100;
+  static const _paynowMethods = ['ecocash', 'onemoney', 'innbucks'];
+  // Defaults mirror the backend constants; replaced by /api/settings on load.
+  double _deliveryFee = 6.99;
+  double _freeAbove = 100;
 
   final _formKey = GlobalKey<FormState>();
   final _fullName = TextEditingController();
@@ -40,6 +43,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _postal = TextEditingController();
   final _country = TextEditingController();
   final _coupon = TextEditingController();
+  final _loyalty = TextEditingController();
+  int _loyaltyPreviewPoints = 0;
 
   List<Address> _savedAddresses = const [];
   String? _selectedAddressId; // null = use the form below
@@ -61,7 +66,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void dispose() {
     for (final c in [
-      _fullName, _phone, _street, _city, _state, _postal, _country, _coupon
+      _fullName, _phone, _street, _city, _state, _postal, _country, _coupon, _loyalty
     ]) {
       c.dispose();
     }
@@ -86,6 +91,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         // Fall back to the manual address form.
       }
     }
+    try {
+      final settings = await ApiService.instance.fetchSettings();
+      if (mounted) {
+        setState(() {
+          _deliveryFee = settings.deliveryFee;
+          _freeAbove = settings.freeDeliveryThreshold;
+        });
+      }
+    } catch (_) {
+      // keep built-in defaults
+    }
     final methodsData = await methodsFuture;
     if (!mounted) return;
     final methods =
@@ -102,7 +118,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   double get _subtotal => context.read<CartProvider>().totalPrice;
-  double get _discounted => _subtotal - _couponDiscount;
+  double get _loyaltyPreviewDiscount {
+    final auth = context.read<AuthProvider>();
+    final points = _loyaltyPreviewPoints.clamp(0, auth.loyaltyPoints);
+    final cap = _subtotal - _couponDiscount;
+    return (points * 0.01).clamp(0, cap < 0 ? 0 : cap).toDouble();
+  }
+
+  double get _discounted => _subtotal - _couponDiscount - _loyaltyPreviewDiscount;
   double get _fee => _discounted >= _freeAbove || _discounted == 0 ? 0 : _deliveryFee;
   double get _total => _discounted + _fee;
 
@@ -172,15 +195,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => _placing = true);
     ShopOrder order;
     try {
+      final loyaltyToUse = int.tryParse(_loyalty.text.trim()) ?? 0;
       order = await ApiService.instance.createOrder(
         token: auth.token!,
-        items: cart.items.entries
-            .map((e) => {'productId': e.key, 'quantity': e.value['quantity']})
-            .toList(),
+        items: cart.items.entries.map((e) {
+          final product = e.value['product'];
+          final variant = e.value['variant'];
+          return <String, dynamic>{
+            'productId': product.id,
+            'quantity': e.value['quantity'],
+            if (variant is Map && variant.isNotEmpty)
+              'variant': Map<String, String>.from(
+                  variant.map((k, v) => MapEntry(k.toString(), v.toString()))),
+          };
+        }).toList(),
         shippingAddress: _selectedAddressId == null ? formAddress : null,
         addressId: _selectedAddressId,
         paymentMethod: _paymentMethod,
         couponCode: _appliedCoupon,
+        loyaltyPointsRedeemed: loyaltyToUse.clamp(0, auth.loyaltyPoints),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -203,6 +236,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (_paymentMethod == 'card') {
       paid = await _payByCard(auth.token!, order);
       if (!mounted) return;
+    } else if (_paynowMethods.contains(_paymentMethod)) {
+      paid = await _payWithPaynow(auth.token!, order, _paymentMethod);
+      if (!mounted) return;
     }
 
     cart.clearCart();
@@ -213,6 +249,78 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         builder: (_) => OrderSuccessScreen(order: order, paid: paid),
       ),
     );
+  }
+
+  /// Paynow (EcoCash / OneMoney / InnBucks): initiate, open the provider
+  /// prompt/link, then poll until Paynow confirms. Returns true only when
+  /// the backend reports the payment as paid.
+  Future<bool> _payWithPaynow(String token, ShopOrder order, String method) async {
+    Map<String, dynamic> initiated;
+    try {
+      initiated = await ApiService.instance.initiatePaynow(token, order.id, method);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Mobile money payment could not start: $e')),
+        );
+      }
+      return false;
+    }
+
+    final browserUrl = initiated['browserUrl']?.toString() ?? '';
+    final instructions = initiated['instructions']?.toString() ?? '';
+    if (browserUrl.isNotEmpty) {
+      try {
+        await launchUrl(Uri.parse(browserUrl),
+            mode: LaunchMode.externalApplication);
+      } catch (_) {
+        // The dialog below still shows instructions + the link text.
+      }
+    }
+
+    if (!mounted) return false;
+    while (true) {
+      final choice = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Complete $method payment'),
+          content: Text(
+            instructions.isNotEmpty
+                ? instructions
+                : 'Approve the payment prompt on your phone, then come back and check the status.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'later'),
+              child: const Text('Pay later'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 'check'),
+              child: const Text('I have paid — check status'),
+            ),
+          ],
+        ),
+      );
+      if (choice != 'check' || !mounted) return false;
+      try {
+        final result = await ApiService.instance.pollPaynow(token, order.id);
+        if (result['paid'] == true) return true;
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'Not confirmed yet (status: ${result['status'] ?? 'pending'}).')),
+        );
+        // Loop back to the dialog so the shopper can retry the check.
+      } catch (e) {
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not check payment status: $e')),
+        );
+        return false;
+      }
+    }
   }
 
   /// Returns true only when Stripe confirms the payment.
@@ -403,6 +511,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
               ),
             ),
+          if (auth.loyaltyPoints > 0) ...[
+            const SizedBox(height: 14),
+            const _SectionTitle('Loyalty points'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _loyalty,
+              keyboardType: TextInputType.number,
+              onChanged: (v) => setState(
+                  () => _loyaltyPreviewPoints = int.tryParse(v.trim()) ?? 0),
+              decoration: InputDecoration(
+                hintText: 'Points to redeem (balance: ${auth.loyaltyPoints})',
+                prefixIcon: const Icon(Icons.stars_rounded),
+              ),
+            ),
+            if (_loyaltyPreviewDiscount > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'That saves ${_loyaltyPreviewDiscount.money} on this order.',
+                  style: const TextStyle(color: AppColors.success, fontSize: 13),
+                ),
+              ),
+          ],
           const SizedBox(height: 14),
           const _SectionTitle('Coupon code'),
           const SizedBox(height: 10),
@@ -491,6 +622,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 _summaryRow('Subtotal', _subtotal.money),
                 if (_couponDiscount > 0)
                   _summaryRow('Coupon discount', '-${_couponDiscount.money}',
+                      color: AppColors.success),
+                if (_loyaltyPreviewDiscount > 0)
+                  _summaryRow(
+                      'Loyalty discount', '-${_loyaltyPreviewDiscount.money}',
                       color: AppColors.success),
                 _summaryRow('Delivery', _fee == 0 ? 'FREE' : _fee.money,
                     color: _fee == 0 ? AppColors.success : null),

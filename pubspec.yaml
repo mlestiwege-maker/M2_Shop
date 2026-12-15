@@ -25,6 +25,11 @@ dependencies:
   google_fonts: ^8.2.1
   flutter_secure_storage: ^11.2.0
   flutter_stripe: ^13.0.0
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.2
+  image_picker: ^1.2.3
+  printing: ^5.14.3
+  pdf: ^3.12.0
 
 
 dev_dependencies:
@@ -59,3 +64,8 @@ flutter_launcher_icons:
   linux:
     generate: true
     image_path: "icon.png"
+
+# pdf 3.12 caps archive <4.1 while image 4.11 needs its decodeLazy API;
+# pin image to the last release compatible with archive 4.0.x.
+dependency_overrides:
+  image: 4.5.4
