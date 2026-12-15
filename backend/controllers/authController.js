@@ -1,113 +1,109 @@
 // backend/controllers/authController.js
-import User from '../models/userModel.js';
-import jwt from 'jsonwebtoken';
+import User, { publicUser } from '../models/userModel.js';
+import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
+import { signAuthToken, generateResetToken, hashToken } from '../utils/tokens.js';
+import { isValidEmail, normalizeEmail, validatePassword, cleanString } from '../utils/validate.js';
+import { sendPasswordResetEmail } from '../utils/mail.js';
 
-// Generate JWT token
-const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+const RESET_TTL_MS = 30 * 60 * 1000;
+
+const authResponse = (res, status, user) =>
+  res.status(status).json({
+    message: status === 201 ? 'User registered successfully' : 'Login successful',
+    token: signAuthToken(user._id),
+    user: publicUser(user),
   });
-};
 
-// Register user
-export const register = async (req, res) => {
-  try {
-    const { fullName, email, password, confirmPassword } = req.body;
+// POST /api/auth/register { fullName, email, password, confirmPassword, role? }
+export const register = asyncHandler(async (req, res) => {
+  const { fullName, password, confirmPassword } = req.body || {};
+  const email = normalizeEmail(req.body?.email);
+  const name = cleanString(fullName, { max: 80, required: true });
 
-    // Validate input
-    if (!fullName || !email || !password || !confirmPassword) {
-      return res.status(400).json({ error: 'All fields are required' });
-    }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({ error: 'Passwords do not match' });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-
-    // Check if user already exists
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
-    if (existingUser) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
-    // Create new user
-    const user = new User({
-      fullName: fullName.trim(),
-      email: email.toLowerCase().trim(),
-      password,
-    });
-
-    await user.save();
-
-    // Generate token
-    const token = generateToken(user._id);
-
-    res.status(201).json({
-      message: 'User registered successfully',
-      token,
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        profilePicUrl: user.profilePicUrl,
-      },
-    });
-  } catch (err) {
-    console.error('Register error:', err);
-    res.status(500).json({ error: 'Server error during registration' });
+  if (!name || !email || !password || !confirmPassword) {
+    throw new HttpError(400, 'Full name, email, password and password confirmation are required');
   }
-};
+  if (!isValidEmail(email)) throw new HttpError(400, 'Please enter a valid email address');
+  const pwError = validatePassword(password);
+  if (pwError) throw new HttpError(400, pwError);
+  if (password !== confirmPassword) throw new HttpError(400, 'Passwords do not match');
 
-// Login user
-export const login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
+  // Self-service accounts may be buyers or suppliers — never admins.
+  const role = req.body.role === 'supplier' ? 'supplier' : 'buyer';
 
-    // Validate input
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
+  const existing = await User.findOne({ email });
+  if (existing) throw new HttpError(409, 'Email already registered');
 
-    // Find user
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
+  const user = await User.create({ fullName: name, email, password, role });
+  authResponse(res, 201, user);
+});
 
-    // Check password
-    const isPasswordValid = await user.matchPassword(password);
-    if (!isPasswordValid) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
+// POST /api/auth/login { email, password }
+export const login = asyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const { password } = req.body || {};
+  if (!email || !password) throw new HttpError(400, 'Email and password are required');
 
-    // Generate token
-    const token = generateToken(user._id);
-
-    res.status(200).json({
-      message: 'Login successful',
-      token,
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        profilePicUrl: user.profilePicUrl,
-      },
-    });
-  } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({ error: 'Server error during login' });
+  const user = await User.findOne({ email });
+  // Run the same error for unknown email and wrong password (no account enumeration).
+  if (!user || !(await user.matchPassword(password))) {
+    throw new HttpError(401, 'Invalid email or password');
   }
-};
+  authResponse(res, 200, user);
+});
 
-// Logout (client-side token invalidation, optional server-side tracking)
-export const logout = async (req, res) => {
-  try {
-    res.status(200).json({ message: 'Logout successful' });
-  } catch (err) {
-    console.error('Logout error:', err);
-    res.status(500).json({ error: 'Server error during logout' });
+// POST /api/auth/forgot-password { email }
+// Always responds the same way so attackers cannot probe which emails exist.
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  if (isValidEmail(email)) {
+    const user = await User.findOne({ email }).select('+resetPasswordTokenHash +resetPasswordExpiresAt');
+    if (user) {
+      const rawToken = generateResetToken();
+      user.resetPasswordTokenHash = hashToken(rawToken);
+      user.resetPasswordExpiresAt = new Date(Date.now() + RESET_TTL_MS);
+      await user.save();
+      const sent = await sendPasswordResetEmail(email, rawToken).catch((e) => {
+        console.error('password reset mail failed:', e.message);
+        return false;
+      });
+      // Local development convenience only — never in production.
+      if (process.env.NODE_ENV === 'development') {
+        return res.json({
+          message: 'If an account exists for that email, a reset code has been sent.',
+          devResetToken: rawToken,
+          devEmailSent: sent,
+        });
+      }
+    }
   }
-};
+  return res.json({ message: 'If an account exists for that email, a reset code has been sent.' });
+});
+
+// POST /api/auth/reset-password { token, password, confirmPassword }
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password, confirmPassword } = req.body || {};
+  if (!token || !password || !confirmPassword) {
+    throw new HttpError(400, 'Reset code, password and password confirmation are required');
+  }
+  const pwError = validatePassword(password);
+  if (pwError) throw new HttpError(400, pwError);
+  if (password !== confirmPassword) throw new HttpError(400, 'Passwords do not match');
+
+  const user = await User.findOne({
+    resetPasswordTokenHash: hashToken(token),
+    resetPasswordExpiresAt: { $gt: new Date() },
+  }).select('+resetPasswordTokenHash +resetPasswordExpiresAt');
+  if (!user) throw new HttpError(400, 'This reset code is invalid or has expired');
+
+  user.password = password; // hashed by pre-save hook
+  user.resetPasswordTokenHash = undefined;
+  user.resetPasswordExpiresAt = undefined;
+  await user.save();
+  return authResponse(res, 200, user);
+});
+
+// POST /api/auth/logout — stateless JWTs are discarded client-side.
+export const logout = asyncHandler(async (_req, res) => {
+  res.json({ message: 'Logout successful' });
+});

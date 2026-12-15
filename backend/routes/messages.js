@@ -1,9 +1,11 @@
+// backend/routes/messages.js
 import { Router } from 'express';
+import auth from '../middleware/authMiddleware.js';
 import { createMessage, listMessages } from '../controllers/messageController.js';
 
 const router = Router();
 
-router.get('/', listMessages);
-router.post('/', createMessage);
+router.post('/', auth, createMessage);
+router.get('/', auth, listMessages);
 
 export default router;
