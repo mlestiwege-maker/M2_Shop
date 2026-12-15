@@ -24,6 +24,9 @@ import rfqRoutes from './routes/rfqs.js';
 import supplierRoutes from './routes/suppliers.js';
 import messageRoutes from './routes/messages.js';
 import orderRoutes from './routes/orders.js';
+import notificationRoutes from './routes/notifications.js';
+import settingsRoutes from './routes/settings.js';
+import adminRoutes from './routes/admin.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -77,6 +80,9 @@ app.use('/api/rfqs', rfqRoutes);
 app.use('/api/suppliers', supplierRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: 'Route not found' }));
 

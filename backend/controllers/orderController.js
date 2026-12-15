@@ -1,15 +1,28 @@
 // backend/controllers/orderController.js
-// Orders are priced entirely on the server: clients send product + quantity only.
+// Orders are priced entirely on the server: clients send product + quantity
+// (and an optional variant selection) only — never prices.
 import mongoose from 'mongoose';
-import Order, { serializeOrder, ORDER_STATUSES, FREE_DELIVERY_THRESHOLD, DELIVERY_FEE } from '../models/orderModel.js';
+import Order, { serializeOrder, ORDER_STATUSES, PAYMENT_METHODS } from '../models/orderModel.js';
 import Product from '../models/productModel.js';
 import Coupon, { evaluateCoupon } from '../models/couponModel.js';
-import User from '../models/userModel.js';
+import User, { LOYALTY_POINT_VALUE, LOYALTY_EARN_PER_DOLLAR } from '../models/userModel.js';
+import PaymentTransaction from '../models/paymentTransactionModel.js';
+import { notifyUser } from '../models/notificationModel.js';
+import { getStoreSettings } from '../models/settingsModel.js';
 import { asyncHandler, HttpError } from '../utils/asyncHandler.js';
 import { cleanString, cleanQuantity } from '../utils/validate.js';
 import { isPrivileged } from '../middleware/roles.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
+
+const PROVIDER_BY_METHOD = {
+  cod: ['cod', 'cod'],
+  card: ['stripe', 'card'],
+  ecocash: ['paynow', 'ecocash'],
+  onemoney: ['paynow', 'onemoney'],
+  innbucks: ['paynow', 'innbucks'],
+  bank_transfer: ['bank_transfer', 'bank_transfer'],
+};
 
 function cleanShippingAddress(raw) {
   const street = cleanString(raw?.street, { max: 200, required: true });
@@ -27,6 +40,31 @@ function cleanShippingAddress(raw) {
   };
 }
 
+/**
+ * Build + validate the human-readable variant label for an order line.
+ * Accepts item.variant as an object ({Size:'41'}) — validated against the
+ * product's variant groups — or a free-form item.variantLabel string.
+ */
+function buildVariantLabel(product, rawItem) {
+  const groups = product.variants || [];
+  if (rawItem.variant && typeof rawItem.variant === 'object' && !Array.isArray(rawItem.variant)) {
+    const parts = [];
+    for (const [name, value] of Object.entries(rawItem.variant)) {
+      const group = groups.find((g) => g.name.toLowerCase() === String(name).toLowerCase());
+      if (groups.length && !group) throw new HttpError(400, `Unknown option group "${name}" for ${product.name}`);
+      if (group && !group.options.includes(String(value))) {
+        throw new HttpError(400, `Option "${value}" is not available for ${product.name} (${name})`);
+      }
+      parts.push(`${name}: ${String(value).trim().slice(0, 60)}`);
+    }
+    return parts.join(' · ').slice(0, 200);
+  }
+  if (typeof rawItem.variantLabel === 'string') {
+    return rawItem.variantLabel.trim().slice(0, 200);
+  }
+  return '';
+}
+
 async function restoreStock(items) {
   for (const item of items) {
     await Product.findByIdAndUpdate(item.product, {
@@ -35,13 +73,32 @@ async function restoreStock(items) {
   }
 }
 
-// POST /api/orders (auth) { items:[{productId,quantity}], shippingAddress|addressId, paymentMethod, couponCode? }
+async function recordTransaction(order, method) {
+  const [provider, channel] = PROVIDER_BY_METHOD[method] || ['cod', method];
+  try {
+    return await PaymentTransaction.create({
+      user: order.user,
+      order: order._id,
+      provider,
+      method: channel,
+      amount: order.total,
+      currency: (process.env.PAYMENT_CURRENCY || 'USD').toUpperCase(),
+      status: 'pending',
+    });
+  } catch (err) {
+    console.error('payment transaction record failed:', err.message);
+    return null;
+  }
+}
+
+// POST /api/orders (auth) { items:[{productId,quantity,variant?}], shippingAddress|addressId, paymentMethod, couponCode?, loyaltyPointsRedeemed? }
 export const createOrder = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (!rawItems.length) throw new HttpError(400, 'Order must contain at least one item');
 
-  const paymentMethod = body.paymentMethod === 'card' ? 'card' : 'cod';
+  const paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod) ? body.paymentMethod : 'cod';
+  const settings = await getStoreSettings();
 
   // Resolve shipping address: saved address by id, or an inline address.
   let shippingAddress;
@@ -68,7 +125,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     if (product.stock < quantity) {
       throw new HttpError(400, `Insufficient stock for "${product.name}" (only ${product.stock} left)`);
     }
-    lines.push({ product, quantity });
+    lines.push({ product, quantity, variantLabel: buildVariantLabel(product, raw) });
   }
 
   const subtotal = round2(lines.reduce((sum, l) => sum + l.product.price * l.quantity, 0));
@@ -87,8 +144,28 @@ export const createOrder = asyncHandler(async (req, res) => {
     }
   }
 
-  const discounted = subtotal - discountAmount;
-  const deliveryFee = discounted >= FREE_DELIVERY_THRESHOLD || discounted === 0 ? 0 : DELIVERY_FEE;
+  // Loyalty redemption: points are worth $0.01 each, capped at the
+  // post-coupon subtotal so an order can never go negative.
+  let loyaltyPointsRedeemed = 0;
+  let loyaltyDiscount = 0;
+  const requestedPoints = Number.parseInt(body.loyaltyPointsRedeemed, 10) || 0;
+  if (requestedPoints > 0) {
+    if (!Number.isInteger(requestedPoints)) throw new HttpError(400, 'Loyalty points must be a whole number');
+    const buyer = await User.findById(req.user.id).select('loyaltyPoints');
+    const balance = buyer?.loyaltyPoints || 0;
+    if (requestedPoints > balance) {
+      throw new HttpError(400, `You only have ${balance} loyalty points`);
+    }
+    loyaltyPointsRedeemed = requestedPoints;
+    loyaltyDiscount = Math.min(
+      round2(requestedPoints * LOYALTY_POINT_VALUE),
+      round2(subtotal - discountAmount),
+    );
+  }
+
+  const discounted = subtotal - discountAmount - loyaltyDiscount;
+  const deliveryFee =
+    discounted >= settings.freeDeliveryThreshold || discounted === 0 ? 0 : settings.deliveryFee;
   const total = round2(discounted + deliveryFee);
 
   // Reserve stock atomically per line; roll back if any line races out of stock.
@@ -108,31 +185,63 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw err;
   }
 
-  const order = await Order.create({
-    user: req.user.id,
-    items: lines.map(({ product, quantity }) => ({
-      product: product._id,
-      name: product.name,
-      imageUrl: product.imageUrl || null,
-      priceAtPurchase: product.price,
-      quantity,
-    })),
-    shippingAddress,
-    subtotal,
-    discountAmount,
-    deliveryFee,
-    total,
-    couponCode,
-    paymentMethod,
-    paymentStatus: 'pending',
-    // Card orders are confirmed once Stripe reports success (webhook / confirm endpoint).
-    status: 'confirmed',
-  });
+  // Deduct redeemed points only after stock is safely reserved.
+  if (loyaltyPointsRedeemed > 0) {
+    const deducted = await User.findOneAndUpdate(
+      { _id: req.user.id, loyaltyPoints: { $gte: loyaltyPointsRedeemed } },
+      { $inc: { loyaltyPoints: -loyaltyPointsRedeemed } },
+    );
+    if (!deducted) {
+      await restoreStock(reserved);
+      throw new HttpError(400, 'Not enough loyalty points');
+    }
+  }
+
+  let order;
+  try {
+    order = await Order.create({
+      user: req.user.id,
+      items: lines.map(({ product, quantity, variantLabel }) => ({
+        product: product._id,
+        name: product.name,
+        imageUrl: product.imageUrl || null,
+        variantLabel,
+        priceAtPurchase: product.price,
+        quantity,
+      })),
+      shippingAddress,
+      subtotal,
+      discountAmount,
+      loyaltyPointsRedeemed,
+      loyaltyDiscount,
+      deliveryFee,
+      total,
+      couponCode,
+      paymentMethod,
+      paymentStatus: 'pending',
+      status: 'confirmed',
+    });
+  } catch (err) {
+    await restoreStock(reserved);
+    if (loyaltyPointsRedeemed > 0) {
+      await User.findByIdAndUpdate(req.user.id, { $inc: { loyaltyPoints: loyaltyPointsRedeemed } });
+    }
+    throw err;
+  }
 
   if (coupon) {
     coupon.redeemedCount += 1;
     await coupon.save();
   }
+
+  await recordTransaction(order, paymentMethod);
+  await notifyUser(
+    req.user.id,
+    'order',
+    'Order confirmed',
+    `Order ${String(order._id).slice(-8)} for ${order.total.toFixed(2)} is confirmed.`,
+    '/orders',
+  );
 
   res.status(201).json({ message: 'Order created', order: serializeOrder(order) });
 });
@@ -157,6 +266,45 @@ export const getOrder = asyncHandler(async (req, res) => {
   res.json(serializeOrder(order));
 });
 
+async function applyCancellation(order) {
+  const wasPaid = order.paymentStatus === 'paid';
+  order.status = 'cancelled';
+  if (wasPaid) order.paymentStatus = 'refunded';
+  await order.save();
+  await restoreStock(order.items);
+  await PaymentTransaction.updateMany(
+    { order: order._id, status: { $in: ['pending', 'initiated', 'paid'] } },
+    { status: wasPaid ? 'refunded' : 'cancelled' },
+  );
+  // Refund redeemed loyalty points on cancellation.
+  if (order.loyaltyPointsRedeemed > 0) {
+    await User.findByIdAndUpdate(order.user, {
+      $inc: { loyaltyPoints: order.loyaltyPointsRedeemed },
+    });
+  }
+}
+
+// POST /api/orders/:id/cancel (owner) — allowed while confirmed or packed.
+export const cancelOwnOrder = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Order not found');
+  const order = await Order.findById(req.params.id);
+  if (!order || String(order.user) !== String(req.user.id)) {
+    throw new HttpError(404, 'Order not found');
+  }
+  if (!['confirmed', 'packed'].includes(order.status)) {
+    throw new HttpError(400, `This order can no longer be cancelled (status: ${order.status})`);
+  }
+  await applyCancellation(order);
+  await notifyUser(
+    req.user.id,
+    'order',
+    'Order cancelled',
+    `Order ${String(order._id).slice(-8)} was cancelled and its stock restored.`,
+    '/orders',
+  );
+  res.json(serializeOrder(order));
+});
+
 // PATCH /api/orders/:id/status (supplier/admin) { status, trackingNumber? }
 export const updateOrderStatus = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Order not found');
@@ -167,13 +315,39 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   if (!ORDER_STATUSES.includes(status)) {
     throw new HttpError(400, `Status must be one of: ${ORDER_STATUSES.join(', ')}`);
   }
+  const previousStatus = order.status;
   const trackingNumber = cleanString(req.body?.trackingNumber, { max: 60 });
   if (trackingNumber) order.trackingNumber = trackingNumber;
 
-  const cancelling = status === 'cancelled' && order.status !== 'cancelled';
-  order.status = status;
-  await order.save();
+  if (status === 'cancelled' && previousStatus !== 'cancelled') {
+    await applyCancellation(order);
+  } else {
+    order.status = status;
+    if (status === 'delivered' && !order.deliveredAt) {
+      order.deliveredAt = new Date();
+    }
+    await order.save();
 
-  if (cancelling) await restoreStock(order.items);
+    // Loyalty: credit the buyer once, on delivery.
+    if (status === 'delivered' && !order.loyaltyCredited) {
+      const earned = Math.floor(order.total) * LOYALTY_EARN_PER_DOLLAR;
+      if (earned > 0) {
+        await User.findByIdAndUpdate(order.user, { $inc: { loyaltyPoints: earned } });
+        order.loyaltyCredited = true;
+        await order.save();
+      }
+    }
+  }
+
+  if (status !== previousStatus) {
+    await notifyUser(
+      order.user,
+      status === 'shipped' || status === 'delivered' ? 'delivery' : 'order',
+      `Order ${String(order._id).slice(-8)}: ${status}`,
+      trackingNumber ? `Tracking number: ${trackingNumber}` : 'Your order status has been updated.',
+      '/orders',
+    );
+  }
+
   res.json(serializeOrder(order));
 });

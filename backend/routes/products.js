@@ -10,12 +10,16 @@ import {
   updateProduct,
   deleteProduct,
 } from '../controllers/productController.js';
+import { listQuestions, createQuestion, answerQuestion } from '../controllers/questionController.js';
 
 const router = Router();
 const canSell = [auth, requireRole('supplier', 'admin')];
 
 router.get('/', listProducts);
 router.get('/:id', getProduct);
+router.get('/:id/questions', listQuestions);
+router.post('/:id/questions', auth, createQuestion);
+router.patch('/:id/questions/:questionId', auth, answerQuestion);
 // JSON bodies work too (multer skips non-multipart requests); image is optional.
 router.post('/', ...canSell, upload.single('image'), createProduct);
 router.put('/:id', ...canSell, upload.single('image'), updateProduct);
