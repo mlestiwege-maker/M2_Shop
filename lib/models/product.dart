@@ -1,10 +1,14 @@
 import '../utils/category_image_resolver.dart';
 
 class Product {
-  final int id;
+  final String id;
   final String name;
   final String description;
   final double price;
+  final double? originalPrice;
+  final int? discountPercent;
+  final bool isDeal;
+  final String? dealEndsAt;
   final String imageUrl;
   final String category;
 
@@ -13,6 +17,10 @@ class Product {
     required this.name,
     this.description = '',
     required this.price,
+    this.originalPrice,
+    this.discountPercent,
+    this.isDeal = false,
+    this.dealEndsAt,
     this.imageUrl = 'https://via.placeholder.com/150',
     this.category = 'General',
   });
@@ -25,13 +33,8 @@ class Product {
       category: category,
     );
 
-    // Convert _id to int (if it's not an int, fallback to 0)
-    int parsedId = 0;
-    if (json['_id'] is int) {
-      parsedId = json['_id'];
-    } else {
-      parsedId = int.tryParse(json['_id']?.toString() ?? '') ?? 0;
-    }
+    final id = json['_id'] ?? json['id'];
+    final parsedId = id?.toString() ?? '';
 
     return Product(
       id: parsedId,
@@ -40,8 +43,16 @@ class Product {
       price: (json['price'] is num)
           ? (json['price'] as num).toDouble()
           : double.tryParse('${json['price']}') ?? 0.0,
-      imageUrl: imageUrl,
-      category: category,
+        originalPrice: (json['originalPrice'] is num)
+          ? (json['originalPrice'] as num).toDouble()
+          : double.tryParse('${json['originalPrice']}'),
+        discountPercent: (json['discountPercent'] is num)
+          ? (json['discountPercent'] as num).toInt()
+          : int.tryParse('${json['discountPercent']}'),
+        isDeal: json['isDeal'] == true,
+        dealEndsAt: json['dealEndsAt']?.toString(),
+        imageUrl: imageUrl,
+        category: category,
     );
   }
 
@@ -50,15 +61,23 @@ class Product {
         'name': name,
         'description': description,
         'price': price,
+        'originalPrice': originalPrice,
+        'discountPercent': discountPercent,
+        'isDeal': isDeal,
+        'dealEndsAt': dealEndsAt,
         'imageUrl': imageUrl,
         'category': category,
       };
 
   Product copyWith({
-    int? id,
+    String? id,
     String? name,
     String? description,
     double? price,
+    double? originalPrice,
+    int? discountPercent,
+    bool? isDeal,
+    String? dealEndsAt,
     String? imageUrl,
     String? category,
   }) {
@@ -67,6 +86,10 @@ class Product {
       name: name ?? this.name,
       description: description ?? this.description,
       price: price ?? this.price,
+      originalPrice: originalPrice ?? this.originalPrice,
+      discountPercent: discountPercent ?? this.discountPercent,
+      isDeal: isDeal ?? this.isDeal,
+      dealEndsAt: dealEndsAt ?? this.dealEndsAt,
       imageUrl: imageUrl ?? this.imageUrl,
       category: category ?? this.category,
     );

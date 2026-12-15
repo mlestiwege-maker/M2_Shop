@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../models/product.dart';
 import '../services/api_service.dart';
 import 'product_detail_screen.dart';
-import '../utils/category_image_resolver.dart';
+import '../widgets/category_product_image.dart';
+import '../widgets/responsive_grid.dart';
 
 class ProductListScreen extends StatefulWidget {
   const ProductListScreen({super.key});
@@ -27,9 +27,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
       appBar: AppBar(
         title: const Text('Products'),
         centerTitle: true,
-        backgroundColor: Colors.black87,
+        backgroundColor: Theme.of(context).canvasColor,
       ),
-      backgroundColor: Colors.grey[900],
+      backgroundColor: Theme.of(context).canvasColor,
       body: FutureBuilder<List<Product>>(
         future: _productsFuture,
         builder: (context, snapshot) {
@@ -57,11 +57,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
           return GridView.builder(
             padding: const EdgeInsets.all(8.0),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+            gridDelegate: ResponsiveProductGrid.delegate(
+              context,
               childAspectRatio: 0.7,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
             ),
             itemCount: products.length,
             itemBuilder: (context, index) {
@@ -77,7 +75,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   );
                 },
                 child: Card(
-                  color: Colors.grey[850],
+                  color: Theme.of(context).cardColor,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -91,31 +89,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
                             topLeft: Radius.circular(16),
                             topRight: Radius.circular(16),
                           ),
-                          child: product.imageUrl.isEmpty
-                              ? SvgPicture.asset(
-                                  CategoryImageResolver.byCategoryAsset(product.category),
-                                  fit: BoxFit.cover,
-                                )
-                              : Image.network(
-                                  product.imageUrl,
-                                  fit: BoxFit.cover,
-                                  // Show a loading spinner while the image loads
-                                  loadingBuilder: (context, child, progress) {
-                                    if (progress == null) return child;
-                                    return const Center(
-                                      child: CircularProgressIndicator(
-                                        color: Colors.deepPurpleAccent,
-                                      ),
-                                    );
-                                  },
-                                  // Fallback if network image fails
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return SvgPicture.asset(
-                                      CategoryImageResolver.byCategoryAsset(product.category),
-                                      fit: BoxFit.cover,
-                                    );
-                                  },
-                                ),
+                          child: CategoryProductImage(
+                            imageUrl: product.imageUrl,
+                            category: product.category,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
 

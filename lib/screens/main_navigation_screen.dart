@@ -29,12 +29,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[900],
+      backgroundColor: Theme.of(context).canvasColor,
       body: _pages[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
-        backgroundColor: Colors.black87,
+        backgroundColor: Theme.of(context).canvasColor,
         selectedItemColor: Colors.deepPurpleAccent,
         unselectedItemColor: Colors.white70,
         type: BottomNavigationBarType.fixed,

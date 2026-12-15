@@ -1,7 +1,43 @@
-node_modules/
-backend/node_modules/
-.env
-backend/.env
+# Flutter / Dart
 .dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
 .pub/
 build/
+.pub
+
+# Android / native build output
+**/generated/
+*.class
+local.properties
+key.properties
+*.jks
+*.keystore
+
+# IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+
+# Environment & secrets
+.env
+.env.*
+!**/.env.example
+backend/.env
+keystore.properties
+
+# Node
+node_modules/
+backend/node_modules/
+npm-debug.log*
+pnpm-debug.log*
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Misc
+coverage/

@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/shopping_behavior_provider.dart';
+import '../widgets/backend_status_banner.dart';
+import 'compare_screen.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
@@ -32,6 +35,7 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
+    final behavior = Provider.of<ShoppingBehaviorProvider>(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -42,13 +46,61 @@ class _MainScreenState extends State<MainScreen> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: Colors.black87,
+        backgroundColor: Theme.of(context).canvasColor,
         centerTitle: true,
         elevation: 1,
       ),
-      body: _screens[_currentIndex],
+      body: Stack(
+        children: [
+          _screens[_currentIndex],
+          const Align(
+            alignment: Alignment.topCenter,
+            child: BackendStatusBanner(),
+          ),
+        ],
+      ),
+      bottomSheet: behavior.compareIds.isEmpty
+          ? null
+          : SafeArea(
+              top: false,
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.balance, color: Colors.white),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${behavior.compareIds.length} item(s) in compare tray',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const CompareScreen()),
+                        );
+                      },
+                      child: const Text('Compare', style: TextStyle(color: Colors.white)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: Colors.black87,
+        backgroundColor: Theme.of(context).canvasColor,
         currentIndex: _currentIndex,
         selectedItemColor: Colors.deepPurpleAccent,
         unselectedItemColor: Colors.white70,

@@ -10,10 +10,10 @@ class CheckoutScreen extends StatelessWidget {
     final cart = Provider.of<CartProvider>(context);
 
     return Scaffold(
-      backgroundColor: Colors.grey[900],
+      backgroundColor: Theme.of(context).canvasColor,
       appBar: AppBar(
         title: const Text('Checkout'),
-        backgroundColor: Colors.black87,
+        backgroundColor: Theme.of(context).canvasColor,
         centerTitle: true,
       ),
       body: cart.itemCount == 0
@@ -111,7 +111,7 @@ class CheckoutScreen extends StatelessWidget {
                         final confirm = await showDialog<bool>(
                           context: context,
                           builder: (_) => AlertDialog(
-                            backgroundColor: Colors.grey[850],
+                            backgroundColor: Theme.of(context).cardColor,
                             title: const Text(
                               'Confirm Purchase',
                               style: TextStyle(color: Colors.white),
@@ -140,7 +140,7 @@ class CheckoutScreen extends StatelessWidget {
                             showDialog(
                               context: context,
                               builder: (_) => AlertDialog(
-                                backgroundColor: Colors.grey[850],
+                                backgroundColor: Theme.of(context).cardColor,
                                 title: const Text(
                                   'Payment Successful 🎉',
                                   style: TextStyle(color: Colors.white),

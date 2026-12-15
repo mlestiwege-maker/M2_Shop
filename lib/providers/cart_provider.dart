@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:m2/models/product.dart';
 
 class CartProvider extends ChangeNotifier {
-  final Map<int, Map<String, dynamic>> _items = {};
+  final Map<String, Map<String, dynamic>> _items = {};
 
-  Map<int, Map<String, dynamic>> get items => _items;
+  Map<String, Map<String, dynamic>> get items => _items;
 
   int get itemCount => _items.length;
 
@@ -28,7 +28,7 @@ class CartProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void removeSingleItem(int productId) {
+  void removeSingleItem(String productId) {
     if (_items.containsKey(productId)) {
       if (_items[productId]!['quantity'] > 1) {
         _items[productId]!['quantity'] -= 1;

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:m2/providers/cart_provider.dart';
-import 'package:m2/utils/category_image_resolver.dart';
+import 'package:m2/widgets/category_product_image.dart';
 
 class CartScreen extends StatelessWidget {
   const CartScreen({super.key});
@@ -25,25 +24,13 @@ class CartScreen extends StatelessWidget {
                     final quantity = item['quantity'];
 
                     return ListTile(
-                      leading: product.imageUrl.isEmpty
-                          ? SvgPicture.asset(
-                              CategoryImageResolver.byCategoryAsset(product.category),
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
-                            )
-                          : Image.network(
-                              product.imageUrl,
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => SvgPicture.asset(
-                                CategoryImageResolver.byCategoryAsset(product.category),
-                                width: 48,
-                                height: 48,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
+                      leading: CategoryProductImage(
+                        imageUrl: product.imageUrl,
+                        category: product.category,
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                      ),
                       title: Text(product.name),
                       subtitle: Text('\$${product.price.toStringAsFixed(2)} x $quantity'),
                       trailing: IconButton(

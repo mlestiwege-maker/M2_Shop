@@ -61,14 +61,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         title: const Text('My Profile'),
-        backgroundColor: Colors.grey[900],
+        backgroundColor: Theme.of(context).canvasColor,
         elevation: 0,
       ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Card(
-            color: Colors.grey[900],
+            color: Theme.of(context).canvasColor,
             elevation: 10,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
@@ -106,7 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       labelStyle: const TextStyle(color: Colors.white70),
                       prefixIcon: const Icon(Icons.person, color: Colors.white70),
                       filled: true,
-                      fillColor: Colors.grey[800],
+                      fillColor: Theme.of(context).cardColor,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,

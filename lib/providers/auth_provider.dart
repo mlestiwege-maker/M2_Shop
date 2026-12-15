@@ -86,7 +86,7 @@ class AuthProvider with ChangeNotifier {
       } else {
         _errorMessage = 'Registration failed: ${e.toString()}';
       }
-      debugPrint('❌ Register error: $_errorMessage');
+      debugPrint('Register error: $_errorMessage');
       notifyListeners();
       return false;
     } finally {
@@ -138,7 +138,7 @@ class AuthProvider with ChangeNotifier {
       } else {
         _errorMessage = 'Login failed: ${e.toString()}';
       }
-      debugPrint('❌ Login error: $_errorMessage');
+      debugPrint('Login error: $_errorMessage');
       notifyListeners();
       return false;
     } finally {
@@ -173,7 +173,7 @@ class AuthProvider with ChangeNotifier {
       _profilePicUrl = prefs.getString('user_profile_pic');
       notifyListeners();
     } catch (e) {
-      debugPrint('⚠️ Error loading token: $e');
+      debugPrint('Error loading token: $e');
     }
   }
 
@@ -189,7 +189,7 @@ class AuthProvider with ChangeNotifier {
         await prefs.setString('user_profile_pic', _profilePicUrl!);
       }
     } catch (e) {
-      debugPrint('⚠️ Error saving preferences: $e');
+      debugPrint('Error saving preferences: $e');
     }
   }
 
